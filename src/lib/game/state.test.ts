@@ -749,3 +749,20 @@ test('Tokens: ficam fora do Deck, o dono baixa quantas cópias quiser na Vila e 
   assert.deepEqual(parseGameAction({ type: 'createToken', cardId: 'clone' }), { type: 'createToken', cardId: 'clone' });
   assert.equal(parseGameAction({ type: 'createToken' }), null);
 });
+
+test('Desistir: o oponente vence, entra no registro e nenhuma jogada é aceita depois', () => {
+  const rng = seeded(3);
+  let g = newGame();
+  assert.deepEqual(parseGameAction({ type: 'surrender' }), { type: 'surrender' });
+  // Qualquer um desiste, mesmo fora do próprio turno.
+  const blocker = g.active === 'host' ? 'guest' : 'host';
+  g = applyGameAction(g, blocker, { type: 'surrender' }, rng);
+  assert.deepEqual(g.result, { winner: g.active, reason: 'surrender' });
+  assert.equal(g.log!.at(-1)!.type, 'surrender');
+  assert.equal(g.log!.at(-1)!.who, blocker);
+  // Os dois veem o resultado.
+  assert.deepEqual(gameView(g, 'host').result, g.result);
+  assert.deepEqual(gameView(g, 'guest').result, g.result);
+  assert.throws(() => applyGameAction(g, g.active, { type: 'draw' }, rng), GameError);
+  assert.throws(() => applyGameAction(g, g.active, { type: 'surrender' }, rng), GameError);
+});

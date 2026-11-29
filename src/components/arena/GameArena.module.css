@@ -1824,3 +1824,43 @@ button.counter:active:not(:disabled) {
     transform: scale(0.85);
   }
 }
+
+/* Fim da partida (desistência): aviso no alto da arena, com a mesa ainda à vista. */
+.result {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 68;
+  display: flex;
+  max-width: min(92%, 460px);
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 22px;
+  transform: translateX(-50%);
+  border-radius: 14px;
+  background: var(--color-surface);
+  box-shadow:
+    0 0 0 1px var(--color-accent-400),
+    0 0 24px var(--color-accent-700),
+    var(--shadow-md);
+  color: var(--color-text);
+  font-family: system-ui, sans-serif;
+  text-align: center;
+  backdrop-filter: blur(6px);
+}
+.resultTitle {
+  font-size: 22px;
+  font-weight: 800;
+}
+.resultReason {
+  color: var(--color-neutral-300);
+  font-size: 14px;
+}
+.resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}

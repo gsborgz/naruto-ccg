@@ -89,6 +89,14 @@ export interface GameState {
   tokens?: Partial<Record<Side, string[]>>;
   /** Último número usado nos uids dos Tokens baixados (`tokenUid`). */
   tokenSeq?: number;
+  /** Fim da partida (`surrender`): quem venceu. Depois dele, nenhuma jogada é aceita. */
+  result?: GameResult;
+}
+
+/** Como a partida terminou: o vencedor e o motivo (por enquanto, só a desistência do outro jogador). */
+export interface GameResult {
+  winner: Side;
+  reason: 'surrender';
 }
 
 /** Uid de uma cópia de Token baixada na partida (`createToken`): `htk1`, `gtk2`... */
@@ -213,7 +221,9 @@ export type GameAction =
    * Passar o turno (docs/REGRAS.md 3.6 N): só o Atacante. Avança o próprio Marcador de Turnos 1 casa e o
    * oponente vira o Atacante. O limite de 6 cartas na mão (3.6 M) não é cobrado: os jogadores se policiam.
    */
-  | { type: 'passTurn' };
+  | { type: 'passTurn' }
+  /** Desistir [Surrender]: a partida termina e o oponente vence (`GameState.result`). Qualquer jogador, a qualquer momento. */
+  | { type: 'surrender' };
 
 export class GameError extends Error {}
 
@@ -536,6 +546,17 @@ export function applyGameAction(
   rng: Rng,
   rules: CardRules = ANY_CARD,
 ): GameState {
+  if (game.result) throw new GameError('A partida terminou.');
+  // Desistir: o oponente vence e a partida para (a mesa fica como estava).
+  if (action.type === 'surrender') {
+    const log = game.log ?? [];
+    const n = (log.at(-1)?.n ?? 0) + 1;
+    return {
+      ...game,
+      result: { winner: otherSide(who), reason: 'surrender' },
+      log: [...log, { n, who, turn: game.turnNumber ?? 1, type: 'surrender' as const }].slice(-LOG_MAX),
+    };
+  }
   // Jogar a moeda não muda a mesa: só o registro, com o resultado.
   if (action.type === 'flip') {
     const log = game.log ?? [];
@@ -699,6 +720,7 @@ function describe(
     case 'flip':
     case 'shuffle':
     case 'passTurn':
+    case 'surrender':
       return { type: action.type };
   }
 }
@@ -922,6 +944,7 @@ function applyAction(
     }
     case 'flip':
     case 'peekReward':
+    case 'surrender':
       return game; // tratados em applyGameAction (a mesa não muda)
     case 'passTurn': {
       if (activeSide(game) !== who) throw new GameError('Só o Atacante (o jogador do turno) pode passar o turno.');
@@ -978,6 +1001,8 @@ export interface GameView {
   peek?: { owner: Side; index: number; card: CardInstance };
   /** Os Tokens do deck DESTE jogador (ids), para baixar cópias na Vila. O oponente não recebe a lista. */
   tokens?: string[];
+  /** Fim da partida (`GameState.result`), para os dois. */
+  result?: GameResult;
 }
 
 /** Entrada do registro como um jogador a vê: sem `cards` (e com `hidden`) se ele não pode ver as cartas. */
@@ -1025,6 +1050,7 @@ export function gameView(game: GameState, viewer: Side | null): GameView {
     log: (game.log ?? []).filter((e) => !RETIRED_LOG.has(e.type as string)).map((e) => logView(e, viewer)),
     ...peekView(game, viewer),
     ...(viewer && game.tokens?.[viewer]?.length ? { tokens: game.tokens[viewer] } : {}),
+    ...(game.result ? { result: game.result } : {}),
   };
 }
 
@@ -1057,7 +1083,8 @@ export function parseGameAction(x: unknown): GameAction | null {
     a.type === 'draw' ||
     a.type === 'shuffle' ||
     a.type === 'passTurn' ||
-    a.type === 'flip'
+    a.type === 'flip' ||
+    a.type === 'surrender'
   ) {
     return { type: a.type };
   }

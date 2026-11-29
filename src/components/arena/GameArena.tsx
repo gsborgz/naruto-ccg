@@ -17,6 +17,7 @@ import {
   TURN_PIPS,
   ZONES,
   type CardInstance,
+  type GameResult,
   type LogEntryView,
   type Side,
   type SideView,
@@ -2586,6 +2587,9 @@ function LogLine({
     case 'createToken':
       text = <>baixou o Token {main} na Vila</>;
       break;
+    case 'surrender':
+      text = <>desistiu da partida</>;
+      break;
     default:
       text = null;
   }
@@ -2807,6 +2811,8 @@ export function GameArena({
   yourSide = 'host',
   peek,
   matchInfo,
+  result,
+  resultActions,
 }: {
   you: ArenaSide;
   opponent: ArenaSide;
@@ -2833,6 +2839,13 @@ export function GameArena({
   yourSide?: Side;
   /** O Prêmio que você olhou por último (`GameView.peek`), se ainda estiver na Área. */
   peek?: { owner: Side; index: number; card: CardInstance };
+  /**
+   * Fim da partida (`GameView.result`): o aviso de quem venceu, no alto da arena. A mesa continua à vista; quem usa a
+   * arena não passa `controls` (nenhuma jogada é aceita depois do fim).
+   */
+  result?: GameResult;
+  /** Botões do aviso de fim (ex.: voltar à escolha de decks, nova partida). */
+  resultActions?: React.ReactNode;
 }) {
   const themeStyle = themeVars(theme ?? null) as React.CSSProperties;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -3043,6 +3056,19 @@ export function GameArena({
         />
       )}
       {panel === 'keys' && <ShortcutsPanel onClose={() => setPanel(null)} />}
+
+      {/* Fim da partida: quem venceu (fora do palco, sem a escala). */}
+      {result && (
+        <div className={styles.result} role="status">
+          <strong className={styles.resultTitle}>
+            {result.winner === yourSide ? 'Você venceu!' : `${opponent.nickname} venceu.`}
+          </strong>
+          <span className={styles.resultReason}>
+            {result.winner === yourSide ? `${opponent.nickname} desistiu da partida.` : 'Você desistiu da partida.'}
+          </span>
+          {resultActions && <div className={styles.resultActions}>{resultActions}</div>}
+        </div>
+      )}
 
       {/* Resultado da Moeda Ninja, para os dois jogadores (some sozinho). */}
       {flip && <CoinToss key={flip.n} heads={flip.result === 'heads'} who={flip.who === yourSide ? 'Você' : opponent.nickname} />}

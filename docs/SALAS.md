@@ -432,6 +432,11 @@ nas próprias cartas como numa mesa, e o servidor só garante quem pode ver e me
   do jogo** a remove. Partidas criadas antes disso não têm a lista (só as novas).
 - **Encerrar partida** (`{ type: 'endGame' }`, qualquer um dos dois): volta para a escolha de decks (decks
   mantidos, ninguém pronto). Sair da sala no meio da partida também a encerra.
+- **🏳 Desistir** (jogada `{ type: 'surrender' }`, qualquer um dos dois, a qualquer momento, com confirmação): o
+  oponente vence (`GameState.result`: `winner` e `reason: 'surrender'`, também em `GameView.result`) e o registro
+  anota "desistiu da partida". Depois disso o servidor recusa qualquer jogada; a mesa fica à vista, sem os controles,
+  com o aviso de quem venceu no alto da arena e o botão **Voltar à escolha de decks** (o mesmo `endGame`). No Jogar
+  sozinho, desiste o lado que você comanda, e o aviso tem **Nova partida** e **Trocar decks**.
 - **Registro de jogo** (`GameState.log`, as últimas `LOG_MAX` = 80 jogadas): toda jogada que muda algo é
   anotada no servidor com quem fez, o turno, as cartas (pelo `cardId`) e de onde para onde foram (mover,
   mover Time, reposicionar, comprar, buscar, embaralhar, juntar ao Time, Líder, ferir/curar, Prêmio,

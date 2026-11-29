@@ -293,6 +293,11 @@ export default function SoloPage() {
   const changeDecks = () => {
     if (confirm('Encerrar a partida e escolher outros decks?')) update(null);
   };
+  // Desistir pelo lado que você comanda: o outro lado vence.
+  const surrender = () => {
+    if (confirm(`Desistir da partida pelo ${LABEL[viewing]}? O ${LABEL[other]} vence.`)) play({ type: 'surrender' });
+  };
+  const over = !!view.result;
   const controlsBar = (
     <>
       <button
@@ -308,6 +313,11 @@ export default function SoloPage() {
         Trocar ao passar o turno
       </label>
       <ThemePicker />
+      {!over && (
+        <button type="button" onClick={surrender} className={btn} title={`Desistir pelo ${LABEL[viewing]}: o ${LABEL[other]} vence`}>
+          🏳 Desistir
+        </button>
+      )}
       <button type="button" onClick={restart} className={btn}>
         Nova partida
       </button>
@@ -327,7 +337,7 @@ export default function SoloPage() {
         <GameArena
           you={side(viewing)}
           opponent={side(other)}
-          controls={controls}
+          controls={over ? undefined : controls}
           turnNumber={view.turnNumber}
           theme={theme}
           fullscreenMenu={controlsBar}
@@ -335,6 +345,17 @@ export default function SoloPage() {
           log={view.log}
           yourSide={viewing}
           peek={view.peek}
+          result={view.result}
+          resultActions={
+            <>
+              <button type="button" onClick={() => start(decks)} className={btn}>
+                Nova partida
+              </button>
+              <button type="button" onClick={() => update(null)} className={btn}>
+                Trocar decks
+              </button>
+            </>
+          }
           // Quem está no comando: no topo do card do turno (no cabeçalho, cobria os botões).
           matchInfo={
             <>

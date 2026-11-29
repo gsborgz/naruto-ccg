@@ -196,6 +196,11 @@ function Match({ view, room }: { view: RoomView; room: ReturnType<typeof useRoom
   const endGame = () => {
     if (confirm('Encerrar a partida? Os dois voltam para a escolha de decks.')) act({ type: 'endGame' });
   };
+  // Desistir: o oponente vence; a mesa fica à vista até alguém voltar para a escolha de decks.
+  const surrender = () => {
+    if (confirm('Desistir da partida? O oponente vence.')) play({ type: 'surrender' });
+  };
+  const over = !!game.result;
 
   // Quem joga: no topo do card do turno da arena (no cabeçalho, cobria os botões).
   const players = (
@@ -207,6 +212,17 @@ function Match({ view, room }: { view: RoomView; room: ReturnType<typeof useRoom
   const controlsBar = (
     <>
       <ThemePicker />
+      {!over && (
+        <button
+          type="button"
+          onClick={surrender}
+          disabled={room.busy}
+          className="rounded-lg px-4 py-2 text-sm text-muted ring-1 ring-border hover:bg-danger/15 hover:text-danger"
+          title="Desistir [Surrender]: a partida termina e o oponente vence"
+        >
+          🏳 Desistir
+        </button>
+      )}
       <button
         type="button"
         onClick={endGame}
@@ -229,7 +245,7 @@ function Match({ view, room }: { view: RoomView; room: ReturnType<typeof useRoom
         <GameArena
           you={side(you, me?.nickname)}
           opponent={side(opponentSeat, opponent?.nickname)}
-          controls={controls}
+          controls={over ? undefined : controls}
           turnNumber={game.turnNumber}
           theme={theme}
           fullscreenMenu={controlsBar}
@@ -238,6 +254,17 @@ function Match({ view, room }: { view: RoomView; room: ReturnType<typeof useRoom
           yourSide={you}
           peek={game.peek}
           matchInfo={players}
+          result={game.result}
+          resultActions={
+            <button
+              type="button"
+              onClick={() => act({ type: 'endGame' })}
+              disabled={room.busy}
+              className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-bg hover:bg-accent-strong"
+            >
+              Voltar à escolha de decks
+            </button>
+          }
         />
         <SearchDeckDialog
           open={searching}
