@@ -577,18 +577,23 @@
   top: 184px;
   width: 1332px;
   height: 456px;
-  clip-path: polygon(
-    44px 0,
-    calc(100% - 44px) 0,
-    100% 44px,
-    100% calc(100% - 44px),
-    calc(100% - 44px) 100%,
-    44px 100%,
-    0 calc(100% - 44px),
-    0 44px
-  );
   /*
-   * O desfoque da imagem de fundo fica AQUI, e não no miolo: o clip-path deste octógono isola os filhos (o
+   * O octógono (chanfros de 44px) é uma máscara, e não um clip-path: no Chrome, dentro do recorte arredondado da
+   * raiz (overflow: hidden + border-radius), o desfoque ignorava o clip-path e aparecia nos quatro cantos chanfrados.
+   * Cada gradiente corta um canto na diagonal (44px / √2 ≈ 31,1px do canto).
+   */
+  -webkit-mask:
+    linear-gradient(135deg, transparent 30.8px, #000 31.4px) top left / 51% 51% no-repeat,
+    linear-gradient(225deg, transparent 30.8px, #000 31.4px) top right / 51% 51% no-repeat,
+    linear-gradient(45deg, transparent 30.8px, #000 31.4px) bottom left / 51% 51% no-repeat,
+    linear-gradient(315deg, transparent 30.8px, #000 31.4px) bottom right / 51% 51% no-repeat;
+  mask:
+    linear-gradient(135deg, transparent 30.8px, #000 31.4px) top left / 51% 51% no-repeat,
+    linear-gradient(225deg, transparent 30.8px, #000 31.4px) top right / 51% 51% no-repeat,
+    linear-gradient(45deg, transparent 30.8px, #000 31.4px) bottom left / 51% 51% no-repeat,
+    linear-gradient(315deg, transparent 30.8px, #000 31.4px) bottom right / 51% 51% no-repeat;
+  /*
+   * O desfoque da imagem de fundo fica AQUI, e não no miolo: a máscara deste octógono isola os filhos (o
    * backdrop-filter de um filho só enxergaria esta camada, e não a imagem, e não desfocaria nada).
    */
   backdrop-filter: blur(var(--arena-blur, 4px));
