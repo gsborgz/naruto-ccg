@@ -256,7 +256,7 @@ tema, a arena usa o fundo padrão (degradê azul-escuro) e a paleta Lilás. A fo
   a lista vem em `GET /api/me`. A imagem conta o uso como as artes (`themes:<id>`, `src/lib/artStore.ts`) e sai do
   Blob quando o último tema que a usa troca de imagem ou é excluído.
 - **O tema em uso é de cada jogador** (`naruto-ccg:theme-active:<jogador>`, na conta: vale em qualquer navegador
-  com o mesmo código da conta e em todas as partidas). Escolhido no seletor 🎨 do cabeçalho durante a partida (no
+  com o mesmo código da conta e em todas as partidas). Escolhido no menu **Partida ▾** do cabeçalho durante a partida (no
   menu ⋯ em tela cheia) ou no **Usar** da tela de temas. O oponente vê o dele; a partida não guarda tema e não há
   jogada para trocá-lo. Se o tema em uso for excluído, a arena volta ao padrão. Na prévia, `/arena?tema=<id>`
   (o **Ver na arena** da tela de temas) mostra um tema até escolher outro no seletor.
@@ -481,11 +481,13 @@ testar decks:
 - O jogador escolhe um deck válido para cada lado (**Jogador 1** e **Jogador 2**; pode ser o mesmo deck). As cartas
   criadas deste navegador valem nos dois lados.
 - Ele comanda os dois: a arena mostra embaixo o lado que ele está jogando e em cima o outro (com a mão virada para
-  baixo, como numa sala). **⇅ Trocar de lado** inverte. Com **Trocar ao passar o turno** (ligado por padrão),
+  baixo, como numa sala). **⇅ Trocar de lado** inverte. Com **Trocar de lado ao passar o turno** (no menu **Partida ▾**, ligado por padrão),
   passar o turno já troca para o novo Atacante.
 - As jogadas usam as mesmas regras da sala (`applyGameAction`, aplicado no navegador como o lado de baixo).
-- A partida fica no localStorage (`naruto-ccg:solo-game`), e volta ao recarregar a página. **Nova partida**
-  recomeça com os mesmos decks; **Trocar decks** encerra e volta para a escolha.
+- A partida fica no localStorage (`naruto-ccg:solo-game`), e volta ao recarregar a página. As cartas de cada lado
+  são as do início da partida, mas o design de cada carta (as alters) e o sleeve seguem os atuais do deck (o id dele
+  fica na partida): trocar no montador vale na partida em andamento. **Nova partida** recomeça com a versão atual dos
+  mesmos decks (o deck excluído ou fora das regras fica como estava); **Trocar decks** encerra e volta para a escolha.
 - Código: `src/app/jogar/sozinho/page.tsx`.
 
 ## Ligação com a partida (MVP 4)

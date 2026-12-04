@@ -11,7 +11,7 @@ import {
 } from '@/components/arena/GameArena';
 import { ArenaCardsProvider } from '@/components/arena/arenaCards';
 import { SearchDeckDialog } from '@/components/arena/SearchDeckDialog';
-import { ThemePicker } from '@/components/themes/ThemePicker';
+import { MatchMenu, MenuAction, MenuDivider, MenuTheme } from '@/components/arena/MatchMenu';
 import { useActiveTheme } from '@/lib/themes/client';
 import { HeaderSlot } from '@/components/HeaderSlot';
 import { DeckSelect, RoomEntryButton, useValidDecks } from '@/components/PlayerSetup';
@@ -110,7 +110,7 @@ function PlayerSlot({ player, isYou, label }: { player: PlayerView | undefined; 
 }
 
 /** Botão "Sair da sala", com confirmação que explica o que acontece com a sala. */
-function LeaveButton({ view, room }: { view: RoomView; room: ReturnType<typeof useRoom> }) {
+function LeaveButton({ view, room, menu }: { view: RoomView; room: ReturnType<typeof useRoom>; menu?: boolean }) {
   const router = useRouter();
   const other = view.players.find((p) => p.seat !== view.you);
   const leave = async () => {
@@ -120,6 +120,13 @@ function LeaveButton({ view, room }: { view: RoomView; room: ReturnType<typeof u
     if (!confirm(msg)) return;
     if (await room.act({ type: 'leave' })) router.push('/jogar');
   };
+  if (menu) {
+    return (
+      <MenuAction onClick={() => void leave()} disabled={room.busy} danger>
+        Sair da sala
+      </MenuAction>
+    );
+  }
   return (
     <button
       type="button"
@@ -211,27 +218,22 @@ function Match({ view, room }: { view: RoomView; room: ReturnType<typeof useRoom
   // Os mesmos controles vão para o cabeçalho e, em tela cheia (sem cabeçalho), para o menu ⋯ da arena.
   const controlsBar = (
     <>
-      <ThemePicker />
+      <MenuTheme />
+      <MenuDivider />
+      <MenuAction onClick={endGame} disabled={room.busy}>
+        Encerrar partida
+      </MenuAction>
+      <LeaveButton view={view} room={room} menu />
       {!over && (
-        <button
-          type="button"
+        <MenuAction
           onClick={surrender}
           disabled={room.busy}
-          className="rounded-lg px-4 py-2 text-sm text-muted ring-1 ring-border hover:bg-danger/15 hover:text-danger"
+          danger
           title="Desistir [Surrender]: a partida termina e o oponente vence"
         >
           🏳 Desistir
-        </button>
+        </MenuAction>
       )}
-      <button
-        type="button"
-        onClick={endGame}
-        disabled={room.busy}
-        className="rounded-lg px-4 py-2 text-sm text-muted ring-1 ring-border hover:bg-surface-2 hover:text-text"
-      >
-        Encerrar partida
-      </button>
-      <LeaveButton view={view} room={room} />
     </>
   );
 
@@ -240,7 +242,7 @@ function Match({ view, room }: { view: RoomView; room: ReturnType<typeof useRoom
       <div className={ARENA_SCREEN}>
         <HeaderSlot name="actions">
           {room.actionError && <span className="text-sm text-danger">{room.actionError}</span>}
-          {controlsBar}
+          <MatchMenu>{controlsBar}</MatchMenu>
         </HeaderSlot>
         <GameArena
           you={side(you, me?.nickname)}

@@ -11,11 +11,11 @@ import {
 import { ArenaCardsProvider } from '@/components/arena/arenaCards';
 import { SearchDeckDialog } from '@/components/arena/SearchDeckDialog';
 import { HeaderSlot } from '@/components/HeaderSlot';
-import { ThemePicker } from '@/components/themes/ThemePicker';
+import { MatchMenu, MenuAction, MenuDivider, MenuTheme, MenuToggle } from '@/components/arena/MatchMenu';
 import { useActiveTheme } from '@/lib/themes/client';
 import { currentLibrary } from '@/lib/cloud/library';
 import { findSleeve } from '@/lib/sleeves/client';
-import type { Deck } from '@/lib/deckStore';
+import { useDecks, type Deck } from '@/lib/deckStore';
 import { DeckSelect, useValidDecks } from '@/components/PlayerSetup';
 import { CARDS_BY_ID } from '@/data/cards';
 import { customDeckCardId, isCustomCardId } from '@/lib/cardMaker/customIds';
@@ -49,6 +49,8 @@ const SIDES: readonly Side[] = ['host', 'guest'];
 const LABEL: Record<Side, string> = { host: 'Jogador 1', guest: 'Jogador 2' };
 
 interface SoloDeck {
+  /** Deck da nuvem de onde veio (partidas antigas não têm): o design e o sleeve seguem os atuais dele. */
+  deckId?: string;
   name: string;
   cards: Record<string, number>;
   /** Design escolhido para cada carta do catálogo no deck (`Deck.designs`). */
@@ -60,7 +62,19 @@ interface SoloDeck {
 /** O deck como fica guardado na partida (com a imagem do sleeve, se ainda existir). */
 function soloDeck(deck: Deck): SoloDeck {
   const sleeve = findSleeve(currentLibrary().sleeves, deck.sleeve)?.image;
-  return { name: deck.name, cards: deck.cards, designs: deck.designs, ...(sleeve && { sleeve }) };
+  return { deckId: deck.id, name: deck.name, cards: deck.cards, designs: deck.designs, ...(sleeve && { sleeve }) };
+}
+
+/**
+ * O deck da partida com o que dá para trocar no meio dela: o design de cada carta (`Deck.designs`) e o sleeve atuais do
+ * deck de origem, se ele ainda existe. As cartas ficam as do início da partida.
+ */
+function withCurrentLook(saved: SoloDeck, decks: Deck[] | null): SoloDeck {
+  const deck = saved.deckId ? decks?.find((d) => d.id === saved.deckId) : undefined;
+  if (!deck) return saved;
+  const { designs: _designs, sleeve: _sleeve, ...rest } = saved;
+  const current = soloDeck(deck);
+  return { ...rest, ...(current.designs && { designs: current.designs }), ...(current.sleeve && { sleeve: current.sleeve }) };
 }
 
 interface SoloSave {
@@ -183,8 +197,16 @@ export default function SoloPage() {
   const customCards = useCustomCards();
   const knownVersions = useKnownVersions();
   const theme = useActiveTheme();
+  const libraryDecks = useDecks();
+  const validDecks = useValidDecks();
 
   useEffect(() => setSave(loadSave()), []);
+
+  // Os decks da partida com o design e o sleeve atuais (escolhidos no montador depois de a partida começar).
+  const liveDecks = useMemo<Record<Side, SoloDeck> | null>(
+    () => (save ? { host: withCurrentLook(save.decks.host, libraryDecks), guest: withCurrentLook(save.decks.guest, libraryDecks) } : null),
+    [save, libraryDecks],
+  );
 
   const update = useCallback((next: SoloSave | null) => {
     setSave(next);
@@ -199,15 +221,15 @@ export default function SoloPage() {
   // Cartas criadas dos dois lados.
   // Cartas criadas dos dois lados e o design escolhido em cada deck (as versões vêm da biblioteca na nuvem).
   const roomCards = useMemo<RoomCards | undefined>(() => {
-    if (!save) return undefined;
-    const designs = { host: save.decks.host.designs ?? {}, guest: save.decks.guest.designs ?? {} };
+    if (!liveDecks) return undefined;
+    const designs = { host: liveDecks.host.designs ?? {}, guest: liveDecks.guest.designs ?? {} };
     const versions: Record<string, CustomCard> = {};
     for (const id of [...Object.values(designs.host), ...Object.values(designs.guest)]) {
       const v = knownVersions(id);
       if (v) versions[id] = v;
     }
     return { cards: custom, designs, versions };
-  }, [save, custom, knownVersions]);
+  }, [liveDecks, custom, knownVersions]);
   // Busca no deck do lado que você comanda (a referência só muda com a partida, para o diálogo não recarregar à toa).
   const loadDeck = useCallback(async () => (save ? deckContents(save.game, save.viewing) : []), [save]);
 
@@ -219,9 +241,10 @@ export default function SoloPage() {
   };
 
   if (save === undefined || customCards === null) return <p className="text-muted">Carregando…</p>;
-  if (!save) return <Setup onStart={start} />;
+  if (!save || !liveDecks) return <Setup onStart={start} />;
 
-  const { game, viewing, decks } = save;
+  const { game, viewing } = save;
+  const decks = liveDecks;
   const other: Side = viewing === 'host' ? 'guest' : 'host';
   const view = gameView(game, viewing);
 
@@ -287,8 +310,17 @@ export default function SoloPage() {
     ...(s === viewing && view.tokens ? { tokens: view.tokens } : {}),
   });
 
+  // Outra partida com os mesmos decks, na versão atual deles (editados no montador depois do início); o deck que foi
+  // excluído ou deixou de seguir as regras fica como estava na partida.
+  const freshDecks = (): Record<Side, SoloDeck> => {
+    const fresh = (s: Side) => {
+      const deck = validDecks?.find((d) => d.id === decks[s].deckId);
+      return deck ? soloDeck(deck) : decks[s];
+    };
+    return { host: fresh('host'), guest: fresh('guest') };
+  };
   const restart = () => {
-    if (confirm('Começar outra partida com os mesmos decks? A atual é perdida.')) start(decks);
+    if (confirm('Começar outra partida com os mesmos decks? A atual é perdida.')) start(freshDecks());
   };
   const changeDecks = () => {
     if (confirm('Encerrar a partida e escolher outros decks?')) update(null);
@@ -298,32 +330,35 @@ export default function SoloPage() {
     if (confirm(`Desistir da partida pelo ${LABEL[viewing]}? O ${LABEL[other]} vence.`)) play({ type: 'surrender' });
   };
   const over = !!view.result;
-  const controlsBar = (
+  const swapButton = (
+    <button
+      type="button"
+      onClick={swap}
+      className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-bg hover:bg-accent-strong"
+      title={`Passar a comandar o ${LABEL[other]} (${decks[other].name})`}
+    >
+      ⇅ Trocar de lado
+    </button>
+  );
+  // O resto fica no menu "Partida ▾" (no cabeçalho) ou solto no menu ⋯ da arena (tela cheia).
+  const menuItems = (
     <>
-      <button
-        type="button"
-        onClick={swap}
-        className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-bg hover:bg-accent-strong"
-        title={`Passar a comandar o ${LABEL[other]} (${decks[other].name})`}
+      <MenuTheme />
+      <MenuToggle
+        checked={save.autoSwap}
+        onChange={(autoSwap) => update({ ...save, autoSwap })}
+        title="Ao passar o turno, você passa a comandar o novo Atacante"
       >
-        ⇅ Trocar de lado
-      </button>
-      <label className="flex items-center gap-2 text-sm text-muted" title="Ao passar o turno, você passa a comandar o novo Atacante">
-        <input type="checkbox" checked={save.autoSwap} onChange={(e) => update({ ...save, autoSwap: e.target.checked })} />
-        Trocar ao passar o turno
-      </label>
-      <ThemePicker />
+        Trocar de lado ao passar o turno
+      </MenuToggle>
+      <MenuDivider />
+      <MenuAction onClick={restart}>Nova partida</MenuAction>
+      <MenuAction onClick={changeDecks}>Trocar decks</MenuAction>
       {!over && (
-        <button type="button" onClick={surrender} className={btn} title={`Desistir pelo ${LABEL[viewing]}: o ${LABEL[other]} vence`}>
+        <MenuAction onClick={surrender} danger title={`Desistir pelo ${LABEL[viewing]}: o ${LABEL[other]} vence`}>
           🏳 Desistir
-        </button>
+        </MenuAction>
       )}
-      <button type="button" onClick={restart} className={btn}>
-        Nova partida
-      </button>
-      <button type="button" onClick={changeDecks} className={btn}>
-        Trocar decks
-      </button>
     </>
   );
 
@@ -332,7 +367,8 @@ export default function SoloPage() {
       <div className={ARENA_SCREEN}>
         <HeaderSlot name="actions">
           {error && <span className="text-sm text-danger">{error}</span>}
-          {controlsBar}
+          {swapButton}
+          <MatchMenu>{menuItems}</MatchMenu>
         </HeaderSlot>
         <GameArena
           you={side(viewing)}
@@ -340,7 +376,12 @@ export default function SoloPage() {
           controls={over ? undefined : controls}
           turnNumber={view.turnNumber}
           theme={theme}
-          fullscreenMenu={controlsBar}
+          fullscreenMenu={
+            <>
+              {swapButton}
+              {menuItems}
+            </>
+          }
           notice={error}
           log={view.log}
           yourSide={viewing}
@@ -348,7 +389,7 @@ export default function SoloPage() {
           result={view.result}
           resultActions={
             <>
-              <button type="button" onClick={() => start(decks)} className={btn}>
+              <button type="button" onClick={() => start(freshDecks())} className={btn}>
                 Nova partida
               </button>
               <button type="button" onClick={() => update(null)} className={btn}>
