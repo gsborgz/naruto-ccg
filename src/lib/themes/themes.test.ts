@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { normalizeEntry } from '../cloud/sharedCatalog.ts';
-import { PALETTES, parseTheme, THEME_RANGES, themePageBackground, themeVars } from './types.ts';
+import { PALETTES, parseTheme, THEME_RANGES, themeOverlay, themeVars, themeWallpaperStyle } from './types.ts';
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const ART = `https://abc123.public.blob.vercel-storage.com/naruto-ccg/art/${'a'.repeat(64)}.webp`;
@@ -15,6 +15,12 @@ test('tema: valida o formato, limita os ajustes e só aceita imagem do Blob', ()
   assert.equal(t.arenaDim, THEME_RANGES.arenaDim.min);
   assert.equal(t.blur, 8);
   assert.equal(t.tile, true);
+  assert.equal(t.posX, THEME_RANGES.posX.default);
+  assert.equal(t.zoom, THEME_RANGES.zoom.default);
+  const framed = parseTheme({ id: ID, name: 'x', palette: 'jade', posX: -10, posY: 30, zoom: 9 });
+  assert.equal(framed?.posX, 0);
+  assert.equal(framed?.posY, 30);
+  assert.equal(framed?.zoom, THEME_RANGES.zoom.max);
   // Sem os ajustes: os padrões do design.
   const plain = parseTheme({ id: ID, name: '', palette: 'neve' });
   assert.equal(plain?.name, 'Tema sem nome');
@@ -37,9 +43,15 @@ test('tema: as variáveis trocam só a escala de acento e o fundo; sem tema, os 
   assert.equal(vars['--arena-dim'], '0.6');
   assert.equal(vars['--arena-blur'], '10px');
   assert.ok(!Object.keys(vars).some((k) => k.startsWith('--color-neutral')), 'os neutros são fixos');
-  assert.match(vars['--page-bg'], /cover no-repeat/);
-  assert.match(vars['--page-bg'], /rgba\(8,9,14,0\.4\)/);
-  assert.match(themePageBackground({ ...t, tile: true }), /auto repeat/);
+  // Com imagem, ela e as camadas por cima ficam no ThemeBackdrop (enquadradas); o fundo da raiz é só a cor de base.
+  assert.doesNotMatch(vars['--page-bg'], /url\(/);
+  assert.match(themeOverlay(t), /rgba\(8,9,14,0\.4\)/);
+  const layer = themeWallpaperStyle({ ...t, posX: 20, posY: 70, zoom: 1.5 })!;
+  assert.match(layer.background, /20% 70% \/ cover no-repeat/);
+  assert.equal(layer.transform, 'scale(1.5)');
+  assert.equal(layer.transformOrigin, '20% 70%');
+  assert.match(themeWallpaperStyle({ ...t, tile: true })!.background, /auto repeat/);
+  assert.equal(themeWallpaperStyle({ ...t, wallpaper: null }), null);
   const none = themeVars(null);
   assert.equal(none['--color-accent'], PALETTES.lilas.ramp[4]);
   assert.doesNotMatch(none['--page-bg'], /url\(/);

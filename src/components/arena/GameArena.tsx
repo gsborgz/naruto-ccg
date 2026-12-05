@@ -24,6 +24,7 @@ import {
   type ZoneName,
 } from '@/lib/game/state';
 import { themeVars, type BoardTheme } from '@/lib/themes/types';
+import { ThemeBackdrop } from '@/components/themes/ThemeBackdrop';
 import { sleeveVar } from '@/lib/sleeves/types';
 import { SleeveImage } from '@/components/SleeveImage';
 import { coinPower, formatTeamPower, teamPower, type PowerLookup, type TeamPower } from '@/lib/game/teamPower';
@@ -2968,6 +2969,7 @@ export function GameArena({
     <ControlsContext.Provider value={controls}>
     <MenuContext.Provider value={menuApi}>
     <div ref={rootRef} className={styles.root} style={themeStyle}>
+      <ThemeBackdrop theme={theme} />
       <div className={styles.box} style={{ width: STAGE_W * scale, height: STAGE_H * scale, visibility: scale ? 'visible' : 'hidden' }}>
         <div className={styles.stage} style={{ transform: `scale(${scale})` }}>
           <OpponentHand side={opponent} />

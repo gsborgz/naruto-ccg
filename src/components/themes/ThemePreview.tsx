@@ -1,4 +1,5 @@
 import { themeVars, type BoardTheme } from '@/lib/themes/types';
+import { ThemeBackdrop } from './ThemeBackdrop';
 import styles from './ThemePreview.module.css';
 
 /**
@@ -45,6 +46,7 @@ export function ThemePreview({ theme, className }: { theme: BoardTheme | null; c
   );
   return (
     <div className={`${styles.board} ${className ?? ''}`} style={style} aria-hidden>
+      <ThemeBackdrop theme={theme} />
       <div className={`${styles.abs} ${styles.rail}`}>
         <div className={styles.plate}>
           <strong>Oponente</strong>

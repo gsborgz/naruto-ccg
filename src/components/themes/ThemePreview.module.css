@@ -20,6 +20,7 @@
   container-type: inline-size;
   border-radius: 10px;
   background: var(--page-bg);
+  isolation: isolate; /* a imagem do tema (ThemeBackdrop) fica atrás do conteúdo */
   color: var(--color-text);
   font-family: var(--font-sans);
   user-select: none;

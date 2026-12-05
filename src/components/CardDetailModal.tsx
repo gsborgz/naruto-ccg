@@ -85,7 +85,9 @@ function CardDetails({
   // A carta como está no conteúdo agora (depois de salvar na aba Editar, a nova versão).
   useOptionalContent();
   const custom = isCustomCardId(opened.id);
-  const card = (!custom && CARDS_BY_ID.get(opened.id)) || opened;
+  const current = (!custom && CARDS_BY_ID.get(opened.id)) || opened;
+  // Carta com uma alter escolhida no deck (ex.: na partida): os dados atuais, com o visual da alter na imagem.
+  const card = !custom && opened.layout ? { ...current, design: opened.design, layout: opened.layout } : current;
   const setName = setNameOf(card.set);
   const localCustom = useIsLocalCustomCard(card.id);
   // Na partida (cartas vindas da sala) não se exclui nada: a carta é a cópia que foi para a sala.
@@ -144,13 +146,14 @@ function CardDetails({
     </>
   );
 
-  if (canEdit && tab === 'edit') return <CardEditTab card={card} header={header} onDirtyChange={reportDirty} />;
+  // A aba Editar mexe na carta do catálogo (sem o visual da alter).
+  if (canEdit && tab === 'edit') return <CardEditTab card={current} header={header} onDirtyChange={reportDirty} />;
 
   return (
     <>
     <div className="grid gap-6 p-4 sm:grid-cols-[minmax(0,22rem)_1fr] sm:p-6">
       <div className="mx-auto flex w-full max-w-xs flex-col gap-2 self-start sm:max-w-none">
-        {/* As cartas do catálogo mostram sempre a imagem impressa; as criadas, a carta montada. */}
+        {/* As cartas do catálogo mostram a imagem impressa (ou a alter escolhida no deck); as criadas, a carta montada. */}
         <CardFace card={card} size="full" className="rounded-lg shadow-xl" />
       </div>
       <div className="flex min-w-0 flex-col gap-4">

@@ -33,6 +33,13 @@ export interface BoardTheme {
   wallpaper: string | null;
   /** `false` = a imagem cobre a tela (foto); `true` = repete (textura). */
   tile: boolean;
+  /**
+   * Enquadramento da imagem: o ponto dela que fica à vista, em % (0 = borda esquerda/de cima, 50 = centro), e o zoom
+   * (1 = só cobrir a tela). Com zoom 1, a imagem só sobra num eixo (o outro encaixa); com mais zoom, anda nos dois.
+   */
+  posX: number;
+  posY: number;
+  zoom: number;
   /** Escurece a imagem de fundo (0–0,8). */
   dim: number;
   /** Opacidade do véu do Campo de Batalha (0,2–0,9). */
@@ -48,6 +55,9 @@ export const THEME_RANGES = {
   dim: { min: 0, max: 0.8, step: 0.05, default: 0.25 },
   arenaDim: { min: 0.2, max: 0.9, step: 0.05, default: 0.5 },
   blur: { min: 0, max: 16, step: 1, default: 4 },
+  posX: { min: 0, max: 100, step: 1, default: 50 },
+  posY: { min: 0, max: 100, step: 1, default: 50 },
+  zoom: { min: 1, max: 3, step: 0.05, default: 1 },
 } as const;
 
 export const THEME_LIMITS = { themes: 50, nameLength: 60 } as const;
@@ -61,6 +71,9 @@ export function newTheme(name = 'Novo tema'): BoardTheme {
     palette: DEFAULT_PALETTE,
     wallpaper: null,
     tile: false,
+    posX: THEME_RANGES.posX.default,
+    posY: THEME_RANGES.posY.default,
+    zoom: THEME_RANGES.zoom.default,
     dim: THEME_RANGES.dim.default,
     arenaDim: THEME_RANGES.arenaDim.default,
     blur: THEME_RANGES.blur.default,
@@ -89,6 +102,9 @@ export function parseTheme(x: unknown): BoardTheme | null {
     palette: x.palette as PaletteId,
     wallpaper,
     tile: x.tile === true,
+    posX: range(x.posX, THEME_RANGES.posX),
+    posY: range(x.posY, THEME_RANGES.posY),
+    zoom: range(x.zoom, THEME_RANGES.zoom),
     dim: range(x.dim, THEME_RANGES.dim),
     arenaDim: range(x.arenaDim, THEME_RANGES.arenaDim),
     blur: Math.round(range(x.blur, THEME_RANGES.blur)),
@@ -100,14 +116,37 @@ export function parseTheme(x: unknown): BoardTheme | null {
 /** Fundo padrão (sem imagem). */
 const DEFAULT_WALLPAPER = 'radial-gradient(120% 90% at 45% 55%, #262a60 0%, #161826 62%)';
 
-/** Fundo da arena inteira (fora do palco escalado): vinheta, escurecimento e a imagem. */
-export function themePageBackground(theme: Pick<BoardTheme, 'wallpaper' | 'tile' | 'dim'> | null): string {
+/** Vinheta e escurecimento, por cima da imagem de fundo. */
+export function themeOverlay(theme: Pick<BoardTheme, 'dim'> | null): string {
   const dim = theme?.dim ?? THEME_RANGES.dim.default;
-  // O endereço já foi conferido (`isBlobArt`): só letras, números, `/`, `.` e `:`.
-  const image = theme?.wallpaper
-    ? `url("${theme.wallpaper}") center / ${theme.tile ? 'auto repeat' : 'cover no-repeat'}, #0e0f14`
-    : DEFAULT_WALLPAPER;
-  return `radial-gradient(120% 90% at 50% 50%, transparent 35%, rgba(6,7,10,.7) 100%), linear-gradient(rgba(8,9,14,${dim}), rgba(8,9,14,${dim})), ${image}`;
+  return `radial-gradient(120% 90% at 50% 50%, transparent 35%, rgba(6,7,10,.7) 100%), linear-gradient(rgba(8,9,14,${dim}), rgba(8,9,14,${dim}))`;
+}
+
+/**
+ * Fundo da arena inteira (fora do palco escalado). Sem imagem, o padrão com a vinheta e o escurecimento; com imagem, só
+ * a cor de base: a imagem e as camadas por cima dela ficam em `ThemeBackdrop` (`themeWallpaperStyle`), que enquadra.
+ */
+export function themePageBackground(theme: Pick<BoardTheme, 'wallpaper' | 'dim'> | null): string {
+  return theme?.wallpaper ? '#0e0f14' : `${themeOverlay(theme)}, ${DEFAULT_WALLPAPER}`;
+}
+
+/**
+ * A camada da imagem de fundo, enquadrada: o ponto (`posX`, `posY`) é a posição da imagem e o centro do zoom, então a
+ * imagem ampliada continua cobrindo a tela e mostra a região em volta do ponto. `null` sem imagem.
+ */
+export function themeWallpaperStyle(
+  theme: Pick<BoardTheme, 'wallpaper' | 'tile' | 'posX' | 'posY' | 'zoom'> | null,
+): Record<string, string> | null {
+  if (!theme?.wallpaper) return null;
+  const x = theme.posX ?? THEME_RANGES.posX.default;
+  const y = theme.posY ?? THEME_RANGES.posY.default;
+  const zoom = theme.zoom ?? THEME_RANGES.zoom.default;
+  return {
+    // O endereço já foi conferido (`isBlobArt`; no editor, um data URL nosso): só letras, números, `/`, `.` e `:`.
+    background: `url("${theme.wallpaper}") ${x}% ${y}% / ${theme.tile ? 'auto repeat' : 'cover no-repeat'}`,
+    transform: `scale(${zoom})`,
+    transformOrigin: `${x}% ${y}%`,
+  };
 }
 
 /**

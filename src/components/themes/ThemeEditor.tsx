@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { prepareWallpaper } from '@/lib/themes/client';
 import { PALETTE_IDS, PALETTES, THEME_LIMITS, THEME_RANGES, type BoardTheme } from '@/lib/themes/types';
 import { ThemePreview } from './ThemePreview';
@@ -8,6 +8,7 @@ import { ThemePreview } from './ThemePreview';
 /**
  * Formulário de um tema (rascunho): nome, padrão de cores, imagem de fundo e os ajustes de contraste, com a prévia ao
  * lado. A imagem escolhida é tratada aqui (até Full HD, WebP) e fica como data URL até o **Salvar** da página enviá-la.
+ * O enquadramento da imagem (posição e zoom) muda nos controles ou direto na prévia: arrastar move, a roda do mouse amplia.
  */
 export function ThemeEditor({
   draft,
@@ -31,6 +32,54 @@ export function ThemeEditor({
   const [processing, setProcessing] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const set = <K extends keyof BoardTheme>(key: K, value: BoardTheme[K]) => onChange({ ...draft, [key]: value });
+  const clamp = (key: 'posX' | 'posY' | 'zoom', v: number) => {
+    const r = THEME_RANGES[key];
+    return Math.min(r.max, Math.max(r.min, v));
+  };
+
+  // Enquadrar na prévia: arrastar a imagem (o ponto à vista anda ao contrário do mouse) e a roda do mouse para o zoom.
+  const previewRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; posX: number; posY: number } | null>(null);
+  const latest = useRef(draft);
+  latest.current = draft;
+  const changeRef = useRef(onChange);
+  changeRef.current = onChange;
+  const hasWallpaper = !!draft.wallpaper;
+  useEffect(() => {
+    const el = previewRef.current;
+    if (!el || !hasWallpaper) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault(); // a página não rola enquanto amplia
+      const d = latest.current;
+      const zoom = Math.round(Math.min(THEME_RANGES.zoom.max, Math.max(THEME_RANGES.zoom.min, d.zoom - e.deltaY * 0.002)) * 100) / 100;
+      if (zoom !== d.zoom) changeRef.current({ ...d, zoom });
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, [hasWallpaper]);
+  const framingHandlers = hasWallpaper
+    ? {
+        onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+          if (e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { x: e.clientX, y: e.clientY, posX: draft.posX, posY: draft.posY };
+        },
+        onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+          const start = drag.current;
+          if (!start) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          // Com mais zoom a imagem sobra mais: o mesmo arrasto anda menos no ponto, para acompanhar o mouse.
+          const k = 100 / Math.max(1, draft.zoom);
+          onChange({
+            ...draft,
+            posX: Math.round(clamp('posX', start.posX - ((e.clientX - start.x) / rect.width) * k)),
+            posY: Math.round(clamp('posY', start.posY - ((e.clientY - start.y) / rect.height) * k)),
+          });
+        },
+        onPointerUp: () => (drag.current = null),
+        onPointerCancel: () => (drag.current = null),
+      }
+    : {};
 
   async function pick(file: File | undefined) {
     if (!file) return;
@@ -49,7 +98,7 @@ export function ThemeEditor({
     }
   }
 
-  const slider = (key: 'dim' | 'arenaDim' | 'blur', label: string, format: (v: number) => string) => {
+  const slider = (key: 'dim' | 'arenaDim' | 'blur' | 'posX' | 'posY' | 'zoom', label: string, format: (v: number) => string) => {
     const r = THEME_RANGES[key];
     return (
       <label className="flex flex-col gap-1 text-sm">
@@ -182,6 +231,35 @@ export function ThemeEditor({
           </label>
         </div>
 
+        {draft.wallpaper && (
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-1 flex w-full items-center justify-between text-sm text-muted">
+              Enquadramento da imagem
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({
+                    ...draft,
+                    posX: THEME_RANGES.posX.default,
+                    posY: THEME_RANGES.posY.default,
+                    zoom: THEME_RANGES.zoom.default,
+                  })
+                }
+                className="rounded-md px-2 py-0.5 text-xs text-accent hover:bg-surface-2"
+              >
+                Centralizar
+              </button>
+            </legend>
+            {slider('posX', 'Horizontal', (v) => `${Math.round(v)}%`)}
+            {slider('posY', 'Vertical', (v) => `${Math.round(v)}%`)}
+            {slider('zoom', 'Zoom', (v) => `${Math.round(v * 100)}%`)}
+            <p className="text-xs text-muted">
+              Ou arraste a imagem na prévia, e use a roda do mouse para o zoom. Sem zoom, a imagem só anda no eixo em que
+              sobra (o outro já encaixa na tela).
+            </p>
+          </fieldset>
+        )}
+
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-1 text-sm text-muted">Contraste</legend>
           {slider('dim', 'Escurecer o fundo', percent)}
@@ -210,7 +288,14 @@ export function ThemeEditor({
 
       <div className="flex flex-col gap-2 lg:sticky lg:top-4 lg:self-start">
         <span className="text-sm text-muted">Prévia</span>
-        <ThemePreview theme={draft} />
+        <div
+          ref={previewRef}
+          {...framingHandlers}
+          className={hasWallpaper ? 'cursor-grab touch-none active:cursor-grabbing' : undefined}
+          title={hasWallpaper ? 'Arraste para mover a imagem; roda do mouse para o zoom' : undefined}
+        >
+          <ThemePreview theme={draft} />
+        </div>
         <p className="text-xs text-muted">
           A paleta muda as costas das cartas, os botões, os brilhos e as suas zonas; as cores neutras e o vidro escuro das
           zonas ficam iguais, para tudo continuar legível sobre qualquer imagem.

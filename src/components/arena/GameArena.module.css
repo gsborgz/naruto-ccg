@@ -49,8 +49,9 @@
   justify-content: center;
   overflow: hidden;
   border-radius: 14px;
-  /* Fundo da mesa (fora do palco escalado): a imagem do tema (ou o padrão). */
+  /* Fundo da mesa (fora do palco escalado): o padrão, ou a cor de base sob a imagem do tema (ThemeBackdrop). */
   background: var(--page-bg);
+  isolation: isolate;
   color: var(--color-text);
   font-family: var(--font-sans);
   user-select: none;
