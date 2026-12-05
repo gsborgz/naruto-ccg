@@ -1452,6 +1452,7 @@ function DeckZone({ side, mine, controls, onOpenReveal, shuffleKey }: RowProps) 
   const count = side.zones.deck.count;
   const ty = mine ? -1 : 1; // as camadas sobem no seu lado e descem no do oponente
   const shuffling = useShuffleAnim(shuffleKey);
+  const setHovered = useContext(HoverContext);
   // Atalhos com o mouse sobre o seu Deck (listados em SHORTCUTS): R embaralha, F abre a busca.
   const ready = !!controls && !controls.busy;
   const hoverKeys = useHoverKeys({
@@ -1496,7 +1497,12 @@ function DeckZone({ side, mine, controls, onOpenReveal, shuffleKey }: RowProps) 
       {count === 0 ? (
         <div className={styles.empty} />
       ) : (
-        <div className={styles.deckStack}>
+        <div
+          className={styles.deckStack}
+          // Alt com o mouse sobre o Deck: o verso ampliado, para ver o sleeve.
+          onMouseEnter={(e) => setHovered({ back: { sleeve: side.sleeve }, clientX: e.clientX })}
+          onMouseLeave={() => setHovered(null)}
+        >
           {count > 2 && <div className={styles.backLayer} style={{ transform: `translate(4px, ${4 * ty}px)` }} />}
           {count > 1 && <div className={styles.backLayer} style={{ transform: `translate(2px, ${2 * ty}px)` }} />}
           <div
@@ -1901,9 +1907,13 @@ function Arena({
 
 function OpponentHand({ side }: { side: ArenaSide }) {
   const n = Math.min(side.zones.hand.count, 12);
+  const setHovered = useContext(HoverContext);
   return (
     <div
       className={styles.oppHand}
+      // Alt com o mouse sobre a mão do oponente: o verso ampliado, para ver o sleeve dele.
+      onMouseEnter={(e) => n > 0 && setHovered({ back: { sleeve: side.sleeve }, clientX: e.clientX })}
+      onMouseLeave={() => setHovered(null)}
       style={sleeveVar(side.sleeve) as React.CSSProperties}
       title={`${side.zones.hand.count} cartas na mão de ${side.nickname}`}
     >
@@ -2743,7 +2753,7 @@ const SHORTCUTS: { group: string; items: { keys?: string[]; where: string; does:
       { keys: ['T'], where: 'com o mouse sobre uma carta sua (mão, Vila, Campo, Chakra…)', does: 'põe a carta no topo do Deck, sem embaralhar' },
       { keys: ['F'], where: 'com o mouse sobre uma carta sua (mão, Vila, Campo, Chakra…)', does: 'põe a carta no fundo do Deck, sem embaralhar' },
       { keys: ['R'], where: 'com o mouse sobre um Ninja seu na Vila ou no Campo de Batalha', does: 'fere ou cura o Ninja (vira a carta)' },
-      { keys: ['Alt'], where: 'segurando, com o mouse sobre uma carta (também na busca no deck)', does: 'mostra a carta ampliada' },    ],
+      { keys: ['Alt'], where: 'segurando, com o mouse sobre uma carta (também na busca no deck)', does: 'mostra a carta ampliada (no Deck e na mão do oponente, o verso com o sleeve)' },    ],
   },
   {
     group: 'Mouse',

@@ -1145,6 +1145,12 @@ button.counter:active:not(:disabled) {
   pointer-events: none;
   animation: zoomIn 0.12s ease-out;
 }
+/* Verso ampliado (Alt sobre o Deck ou a mão do oponente): o sleeve do dono por cima da carta física, como em .back. */
+.zoomBack {
+  background:
+    var(--sleeve, none) center / cover no-repeat,
+    #26262c url('/cards/card-back.webp') center / cover no-repeat;
+}
 .zoomLeft {
   left: 24px;
 }
