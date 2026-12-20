@@ -1,7 +1,7 @@
 import { cardImageUrl, type Card } from '../../models/card.ts';
 import { cardArtUrl, type CardArtPlacement, type CardLayoutInfo } from '../../models/cardLayout.ts';
 import { customCardToCard } from './deckCard.ts';
-import { cardVillages, catalogTextToMarkup, fromCatalogCard, type CustomCard, type CustomCardArt, type LayoutId } from './model.ts';
+import { cardVillages, catalogTextToMarkup, fromCatalogCard, layoutForType, type CustomCard, type CustomCardArt, type LayoutId } from './model.ts';
 
 /**
  * Edição das cartas do catálogo pela aba Editar do detalhe da carta: a carta vira uma carta do criador
@@ -97,6 +97,8 @@ function visualLayout(original: Card, draft: CustomCard, type: Card['type']): Ca
  */
 export function designLayout(card: Card, version: CustomCard): CardLayoutInfo {
   const layout = visualLayout(card, version, card.type);
+  // Alter salva num layout sem o tipo da carta (um Jutsu num layout só de Ninja): monta num que o tenha.
+  layout.layout = layoutForType(card.type, version.layout);
   layout.icons.elements = card.elements.slice(0, 3).map((_, i) => version.elements[i]?.variant ?? '01');
   const parsed = customCardToCard(version);
   const markup = version.text.trim();

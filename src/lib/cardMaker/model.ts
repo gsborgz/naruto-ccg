@@ -369,7 +369,7 @@ const cost = (n: number) => (n < 0 ? 'X' : String(n));
  */
 export function fromCatalogCard(card: Card, now = new Date().toISOString(), layout?: LayoutId): CustomCard {
   const info = card.layout;
-  const target = layout ?? info?.layout ?? 'layout-01';
+  const target = layoutForType(card.type, layout, info?.layout);
   const result = withLayoutIcons(withLayout(catalogFields(card, now), target));
   if (!info) return result;
   const art = (layer: ArtLayer): CustomCardArt | undefined => {
@@ -466,6 +466,29 @@ export type TextColor = 'red' | 'blue';
  * (variante dos elementos, custos, moldura do Atributo de Combate) ficam como estão: dá para misturar
  * estilos de layouts diferentes. Para usar os ícones do layout, `withLayoutIcons`.
  */
+/**
+ * O primeiro dos layouts dados que tem o tipo de carta (os layouts 3 a 5 só têm Ninja); nenhum: o primeiro layout que o
+ * tem (o layout 1 tem todos). Sem isto, `withLayout` trocaria o tipo da carta pelo do layout (um Jutsu viraria Ninja).
+ */
+export function layoutForType(type: CardType, ...candidates: (LayoutId | undefined)[]): LayoutId {
+  for (const id of [...candidates, 'layout-01' as LayoutId]) {
+    const spec = id ? getLayout(id) : undefined;
+    if (spec?.types.includes(type)) return spec.id;
+  }
+  return 'layout-01';
+}
+
+/**
+ * Alter com o tipo diferente do da carta do catálogo (importada num layout sem o tipo dela, antes de `layoutForType`):
+ * volta para o tipo da carta, num layout que o tenha (com os ícones padrão dele, se o layout mudou). Senão, a mesma.
+ */
+export function repairAlterType(alter: CustomCard, source: Pick<Card, 'type'>): CustomCard {
+  if (alter.type === source.type) return alter;
+  const layout = layoutForType(source.type, alter.layout);
+  const next = withLayout({ ...alter, type: source.type }, layout);
+  return layout === alter.layout ? next : withLayoutIcons(next);
+}
+
 export function withLayout(card: CustomCard, layoutId: LayoutId): CustomCard {
   const spec = getLayout(layoutId);
   const { layoutOverrides: _overrides, ...rest } = card;

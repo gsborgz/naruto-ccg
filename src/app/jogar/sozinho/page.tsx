@@ -278,6 +278,7 @@ export default function SoloPage() {
       play({ type: 'moveTeam', uid, to, ...(before ? { before } : {}), ...(lane !== undefined ? { lane } : {}) }),
     onSetLeader: (uid) => play({ type: 'setLeader', uid }),
     onGiveReward: (uid) => play(uid ? { type: 'giveReward', uid } : { type: 'giveReward' }),
+    onGiveToOpponent: (uid) => play({ type: 'giveToOpponent', uid }),
     onSetInjured: (uid, injured) => play({ type: 'setInjured', uid, injured }),
     onReturnReward: (area, uid, to) =>
       play({

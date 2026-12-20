@@ -26,6 +26,7 @@ import {
   catalogTextToMarkup,
   fromCatalogCard,
   getArt,
+  repairAlterType,
   migrateCustomCard,
   moveArt,
   nameFontSize,
@@ -479,4 +480,20 @@ test('ícone customizado: a alter leva o ícone para o design no deck', () => {
   const withIcon: NinjaCard = { ...card, layout: { ...card.layout!, customIcon: icon } };
   assert.deepEqual(fromCatalogCard(withIcon, NOW).customIcon, icon);
   assert.equal(fromCatalogCard(card, NOW).customIcon, undefined);
+});
+
+test('criador: importar num layout só de Ninja mantém o tipo da carta (Jutsu e Missão vão para um layout que os tem)', () => {
+  const jutsu = fromCatalogCard(jutsuCard({ symbols: ['earth'], generic: 1 }), NOW, 'layout-03');
+  assert.equal(jutsu.type, 'jutsu');
+  assert.equal(jutsu.layout, 'layout-01');
+  assert.equal(fromCatalogCard(missionCard, NOW, 'layout-05').type, 'mission');
+  // O layout pedido vale quando tem o tipo.
+  assert.equal(fromCatalogCard(missionCard, NOW, 'layout-02').layout, 'layout-02');
+
+  // Alter salva com o tipo errado (de antes da correção): volta para o da carta, num layout que o tem.
+  const broken = { ...jutsu, type: 'ninja' as const, layout: 'layout-03' as const };
+  const fixed = repairAlterType(broken, { type: 'jutsu' });
+  assert.equal(fixed.type, 'jutsu');
+  assert.equal(fixed.layout, 'layout-01');
+  assert.equal(repairAlterType(jutsu, { type: 'jutsu' }), jutsu);
 });

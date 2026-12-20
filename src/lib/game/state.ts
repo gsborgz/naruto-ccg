@@ -182,6 +182,13 @@ export type GameAction =
    */
   | { type: 'giveReward'; uid?: string }
   /**
+   * Passar uma carta sua para a MÃO do oponente (efeitos como "put this card into your opponent's hand"): a carta
+   * sai das suas zonas e passa a ser dele, que a usa como uma carta dele (move, joga, descarta). O uid continua o
+   * mesmo, então o design e o sleeve continuam os do deck de onde ela veio. Os dois jogadores veem qual carta foi.
+   * Tokens não podem ser passados (só existem na Vila e no Campo de Batalha).
+   */
+  | { type: 'giveToOpponent'; uid: string }
+  /**
    * Devolver um Prêmio de Batalha (ex.: dado por engano): a última carta que entrou na Área de Prêmios de
    * `owner` (ou, com `uid`, essa carta, depois de olhá-la com `peekReward`) volta, face para baixo, ao topo do
    * Deck do dono da carta (o oponente de `owner`); com `to: 'hand'`, vai para a mão dele (o "Recuperar" do
@@ -687,6 +694,10 @@ function describe(
         ...(action.type === 'setInjured' ? { injured: action.injured } : {}),
       };
     }
+    case 'giveToOpponent': {
+      const c = at(action.uid);
+      return { type: 'giveToOpponent', cards: c ? [c.card.cardId] : [], from: c?.zone, to: 'hand' };
+    }
     case 'giveReward': {
       const c = action.uid ? at(action.uid) : zones.deck[0] ? { zone: 'deck' as const, card: zones.deck[0] } : null;
       return { type: 'giveReward', cards: c ? [c.card.cardId] : [], from: c?.zone, to: 'rewards' };
@@ -880,6 +891,18 @@ function applyAction(
       checkBattlefield(zones, rules);
       return { ...game, players: { ...game.players, [who]: zones, [opponent]: theirs } as Record<Side, PlayerZones> };
     }
+    case 'giveToOpponent': {
+      if (isTokenUid(action.uid)) throw new GameError('Um Token não pode ir para a mão do oponente.');
+      const at = mustFind(action.uid);
+      if (at.zone === 'rewards') throw new GameError(REWARDS_LOCKED);
+      const given = zones[at.zone].splice(at.index, 1)[0];
+      const opponent = otherSide(who);
+      // Chega na mão dele como uma carta nova: sem Time, Ferido, ajuste de Poder, moedas nem coluna.
+      const theirs = { ...game.players[opponent], hand: [...game.players[opponent].hand, card(given.uid, given.cardId)] };
+      normalizeTeams(zones, rules);
+      checkBattlefield(zones, rules);
+      return { ...game, players: { ...game.players, [who]: zones, [opponent]: theirs } as Record<Side, PlayerZones> };
+    }
     case 'returnReward': {
       const owner = action.owner;
       const deckOwner = otherSide(owner);
@@ -1014,6 +1037,12 @@ export type LogEntryView = LogEntry & { hidden?: boolean };
  */
 function logView(entry: LogEntry, viewer: Side | null): LogEntryView {
   if (!entry.cards?.length) return entry;
+  // Carta passada para a mão do oponente: quem passou e quem recebeu sabem qual é; quem só assiste, se ela estava à vista.
+  if (entry.type === 'giveToOpponent') {
+    if (viewer || (entry.from && canSee(entry.from, entry.who, viewer))) return entry;
+    const { cards: _hidden, ...rest } = entry;
+    return { ...rest, hidden: true };
+  }
   // Prêmio olhado (e devolvido depois de olhado): só quem olhou sabe qual é.
   if (entry.type === 'peekReward' || entry.type === 'returnReward') {
     if (entry.who === viewer) return entry;
@@ -1147,6 +1176,7 @@ export function parseGameAction(x: unknown): GameAction | null {
   if (a.type === 'createToken' && typeof a.cardId === 'string' && a.cardId.length <= 200) {
     return { type: 'createToken', cardId: a.cardId };
   }
+  if (a.type === 'giveToOpponent' && typeof a.uid === 'string') return { type: 'giveToOpponent', uid: a.uid };
   if (a.type === 'giveReward' && (a.uid === undefined || typeof a.uid === 'string')) {
     return a.uid === undefined ? { type: 'giveReward' } : { type: 'giveReward', uid: a.uid };
   }

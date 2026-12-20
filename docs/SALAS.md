@@ -327,6 +327,8 @@ nas próprias cartas como numa mesa, e o servidor só garante quem pode ver e me
   - `{ type: 'adjustTurn', delta }`: subir ou descer o SEU Marcador de Turnos (efeitos de cartas, como S02 M-043),
     entre 0 e 10. Na tela são o − e o + que aparecem ao passar o mouse na barra **Marcador** da sua placa.
   - `{ type: 'createToken', cardId }`: baixar uma cópia de um Token do seu deck na sua Vila (ver "Tokens");
+  - `{ type: 'giveToOpponent', uid }`: passar uma carta sua para a **mão do oponente** (cartas com efeitos como "put
+    this card into your opponent's hand"; ver "Passar carta para o oponente");
 - **Menu de contexto (botão direito):** numa carta, no Deck, nos Descartes ou nos Prêmios, abre um menu com as
   ações do elemento (as mesmas dos botões, do detalhe e dos atalhos, que aparecem ao lado da ação). Carta sua: ver,
   ferir/curar, tornar Líder, mover o Time, Poder ±1, moedas e as zonas para onde pode ir (Token: Vila, Campo ou tirar
@@ -351,6 +353,13 @@ nas próprias cartas como numa mesa, e o servidor só garante quem pode ver e me
   (`RETIRED_LOG` em `src/lib/game/state.ts`). Na tela, a placa do Atacante diz "sua vez" / "Atacante" e o oponente vê o botão
   desligado "Turno de X". Na prévia `/arena`, o oponente devolve o turno na hora. Os outros botões
   continuam valendo para os dois jogadores em qualquer turno (o Bloqueador também mexe nas cartas dele).
+- **Passar carta para o oponente:** uma carta sua (mão, Vila, Campo, Chakra, Descartes, Reforço, Removidos) vai
+  para a **mão do oponente** e passa a ser dele, que a usa como uma carta dele (move, joga, descarta, devolve ao
+  Deck dele). Pelo detalhe da carta (**→ Mão do oponente**), pelo botão direito (**Mão do oponente**) ou soltando a
+  carta sobre a mão dele no topo da tela (ação `giveToOpponent`). Ela chega limpa (sem Time, Ferido, Poder, moedas
+  nem coluna) e com o mesmo uid, então o design (alter) e o desenho continuam os do deck de onde ela veio. No
+  registro, os dois jogadores veem qual carta foi (quem só assiste vê só se ela estava numa zona à vista). Tokens e
+  cartas nos Prêmios não podem ser passados.
 - **Ninja Ferido** (docs/REGRAS.md 3.5.4, "Dano e Ninjas Feridos"): a tecla **R** com o mouse sobre um Ninja seu
   na Vila ou no Campo de Batalha vira a carta para a horizontal; R de novo cura. Fica guardado na carta
   (`CardInstance.injured`), continua ao entrar num Time e ao voltar do Campo para a Vila, e some quando a carta

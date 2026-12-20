@@ -97,6 +97,8 @@ export interface ArenaControls {
   onSetInjured: (uid: string, injured: boolean) => void;
   /** Manda uma carta sua para os Prêmios do OPONENTE (sem `uid`: o topo do seu Deck). */
   onGiveReward: (uid?: string) => void;
+  /** Passa a carta `uid` para a mão do oponente: ela vira uma carta dele (efeitos que dão a carta ao oponente). */
+  onGiveToOpponent?: (uid: string) => void;
   /**
    * Devolve a última carta da Área de Prêmios (`mine` = a sua, `theirs` = a do oponente), ou a carta `uid`
    * (um Prêmio olhado), ao topo do Deck de quem deu a carta; com `to: 'hand'`, para a mão dele.
@@ -799,6 +801,17 @@ function CardMoveActions({
             → Prêmio do oponente
           </button>
         )}
+        {!token && controls.onGiveToOpponent && (
+          <button
+            type="button"
+            disabled={controls.busy}
+            onClick={() => run(() => controls.onGiveToOpponent?.(inst.uid))}
+            className={chip}
+            title="Passar esta carta para a mão do oponente: ela passa a ser dele (os dois veem qual é)"
+          >
+            → Mão do oponente
+          </button>
+        )}
       </div>
     </div>
   );
@@ -1404,15 +1417,19 @@ const SHUFFLE_MS = 900;
 const SHUFFLE_CARDS = 5;
 
 /**
- * Animação do Deck embaralhando: dispara quando `key` muda depois de montar (abrir a sala com o registro
+ * Animação do Deck embaralhando: dispara quando `key` aumenta depois de montar (abrir a sala com o registro
  * já cheio não anima). Devolve a chave da animação em curso (para reiniciar o CSS) ou null.
+ * Só quando aumenta: o registro guarda as últimas `LOG_MAX` jogadas, e quando o último embaralhar sai dele a chave
+ * volta para 0 (ou para um número menor, numa partida nova), sem ninguém ter embaralhado.
  */
 function useShuffleAnim(key: number | undefined): number | null {
   const first = useRef(key);
   const [playing, setPlaying] = useState<number | null>(null);
   useEffect(() => {
     if (key === undefined || key === first.current) return;
+    const grew = first.current === undefined || key > first.current;
     first.current = key;
+    if (!grew) return;
     setPlaying(key);
     const t = setTimeout(() => setPlaying(null), SHUFFLE_MS);
     return () => clearTimeout(t);
@@ -1906,17 +1923,24 @@ function Arena({
 
 /* ── Mãos ───────────────────────────────────────────────────────────────── */
 
-function OpponentHand({ side }: { side: ArenaSide }) {
+function OpponentHand({ side, controls }: { side: ArenaSide; controls?: ArenaControls }) {
   const n = Math.min(side.zones.hand.count, 12);
   const setHovered = useContext(HoverContext);
+  // Soltar uma carta sua aqui a passa para a mão do oponente.
+  const give = controls?.onGiveToOpponent;
+  const drop = useCustomDrop(give && { accept: [CARD_MIME], onDrop: (get) => get(CARD_MIME) && give(get(CARD_MIME)) });
   return (
     <div
-      className={styles.oppHand}
+      {...drop.handlers}
+      className={cx(styles.oppHand, give && styles.oppHandDrop, drop.over && styles.over)}
       // Alt com o mouse sobre a mão do oponente: o verso ampliado, para ver o sleeve dele.
       onMouseEnter={(e) => n > 0 && setHovered({ back: { sleeve: side.sleeve }, clientX: e.clientX })}
       onMouseLeave={() => setHovered(null)}
       style={sleeveVar(side.sleeve) as React.CSSProperties}
-      title={`${side.zones.hand.count} cartas na mão de ${side.nickname}`}
+      title={
+        `${side.zones.hand.count} cartas na mão de ${side.nickname}` +
+        (give ? ' · solte uma carta sua aqui para passá-la para a mão dele' : '')
+      }
     >
       {Array.from({ length: n }, (_, i) => (
         <div key={i} className={styles.back} style={{ transform: `rotate(${(i - (n - 1) / 2) * -3}deg)` }} />
@@ -2520,6 +2544,14 @@ function LogLine({
         </>
       );
       break;
+    case 'giveToOpponent':
+      text = (
+        <>
+          passou {main}
+          {from} para {other === 'você' ? 'a sua mão' : `a mão de ${other}`}
+        </>
+      );
+      break;
     case 'returnReward': {
       // Com a carta (um Prêmio olhado), só quem devolveu vê o nome.
       const what = e.cards?.length ? <>o Prêmio de Batalha {card(e.cards[0])}</> : 'um Prêmio de Batalha';
@@ -2928,6 +2960,7 @@ export function GameArena({
             ]
           : []),
         act('Prêmio do oponente', () => controls.onGiveReward(inst.uid)),
+        ...(controls.onGiveToOpponent ? [act('Mão do oponente', () => controls.onGiveToOpponent?.(inst.uid))] : []),
       ];
     }
     return menuGroups(view, team, extras, moves);
@@ -2972,7 +3005,7 @@ export function GameArena({
       <ThemeBackdrop theme={theme} />
       <div className={styles.box} style={{ width: STAGE_W * scale, height: STAGE_H * scale, visibility: scale ? 'visible' : 'hidden' }}>
         <div className={styles.stage} style={{ transform: `scale(${scale})` }}>
-          <OpponentHand side={opponent} />
+          <OpponentHand side={opponent} controls={controls} />
           <ZoneRow
             side={opponent}
             mine={false}

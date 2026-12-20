@@ -766,3 +766,48 @@ test('Desistir: o oponente vence, entra no registro e nenhuma jogada é aceita d
   assert.throws(() => applyGameAction(g, g.active, { type: 'draw' }, rng), GameError);
   assert.throws(() => applyGameAction(g, g.active, { type: 'surrender' }, rng), GameError);
 });
+
+test('Mão do oponente: a carta passada vira dele, os dois veem qual foi e ele a usa como sua', () => {
+  const rng = seeded(9);
+  let g = newGame();
+  const given = g.players.host.hand[0];
+  g = applyGameAction(g, 'host', { type: 'move', uid: given.uid, to: 'village' }, rng);
+  g = applyGameAction(g, 'host', { type: 'setCoins', uid: given.uid, kind: 'Poison', delta: 2 }, rng);
+  const guestHand = g.players.guest.hand.length;
+
+  g = applyGameAction(g, 'host', { type: 'giveToOpponent', uid: given.uid }, rng);
+  assert.ok(!Object.values(g.players.host).flat().some((c) => c.uid === given.uid), 'saiu das zonas do host');
+  // Chega na mão do guest limpa (sem as moedas), com o mesmo uid.
+  assert.equal(g.players.guest.hand.length, guestHand + 1);
+  assert.deepEqual(g.players.guest.hand.at(-1), { uid: given.uid, cardId: given.cardId });
+  // Registro: os dois jogadores veem a carta.
+  const entry = g.log!.at(-1)!;
+  assert.equal(entry.type, 'giveToOpponent');
+  assert.equal(entry.from, 'village');
+  assert.deepEqual(gameView(g, 'host').log.at(-1)?.cards, [given.cardId]);
+  assert.deepEqual(gameView(g, 'guest').log.at(-1)?.cards, [given.cardId]);
+
+  // Agora é do guest: ele a joga; o host não mexe mais nela.
+  g = applyGameAction(g, 'guest', { type: 'move', uid: given.uid, to: 'village' }, rng);
+  assert.ok(g.players.guest.village.some((c) => c.uid === given.uid));
+  assert.throws(() => applyGameAction(g, 'host', { type: 'move', uid: given.uid, to: 'hand' }, rng), GameError);
+
+  // Da mão, quem só assiste não vê qual foi.
+  const fromHand = g.players.host.hand[0];
+  g = applyGameAction(g, 'host', { type: 'giveToOpponent', uid: fromHand.uid }, rng);
+  assert.equal(gameView(g, null).log.at(-1)?.cards, undefined);
+  assert.equal(gameView(g, null).log.at(-1)?.hidden, true);
+
+  assert.deepEqual(parseGameAction({ type: 'giveToOpponent', uid: 'h1' }), { type: 'giveToOpponent', uid: 'h1' });
+  assert.equal(parseGameAction({ type: 'giveToOpponent' }), null);
+});
+
+test('Mão do oponente: Tokens e Prêmios não podem ser passados', () => {
+  const game = createGame({ host: { a: 10, clone: 1 }, guest: { x: 10 } }, () => false, seeded(), (id) => id === 'clone');
+  let g = applyGameAction(game, 'host', { type: 'createToken', cardId: 'clone' }, seeded());
+  const token = g.players.host.village.find((c) => c.cardId === 'clone')!;
+  assert.throws(() => applyGameAction(g, 'host', { type: 'giveToOpponent', uid: token.uid }, seeded()), /Token/);
+  g = applyGameAction(g, 'guest', { type: 'giveReward' }, seeded());
+  const reward = g.players.host.rewards[0];
+  assert.throws(() => applyGameAction(g, 'guest', { type: 'giveToOpponent', uid: reward.uid }, seeded()), GameError);
+});

@@ -12,6 +12,7 @@ import { CARDS_BY_ID } from '@/data/cards';
 import {
   moveArt,
   newCustomCard,
+  repairAlterType,
   withLayout,
   withLayoutIcons,
   type ArtLayer,
@@ -117,6 +118,10 @@ export default function CardMakerPage() {
   const isAlter = !!draft?.source;
   const alterSource = isAlter ? CARDS_BY_ID.get(draft.source!) : undefined;
   const missingArt = isAlter && !draft.art.src && !draft.artFront?.src;
+  // Alter salva com o tipo errado (importada num layout só de Ninja): volta para o tipo da carta (fica para salvar).
+  useEffect(() => {
+    if (draft && alterSource && draft.type !== alterSource.type) setDraft(repairAlterType(draft, alterSource));
+  }, [draft, alterSource]);
   const guard = useLeaveGuard(dirty);
 
   /**
@@ -181,7 +186,8 @@ export default function CardMakerPage() {
       const { source: _source, ...rest } = imported;
       create(rest);
     } else {
-      create({ ...imported, art: { src: '', x: 0, y: 0, zoom: 1 }, artFront: undefined });
+      // Sem arte (`null`; o servidor recusa o texto vazio): a alter precisa de uma, o fundo ou a frente.
+      create({ ...imported, art: { src: null, x: 0, y: 0, zoom: 1 }, artFront: undefined });
     }
   };
 

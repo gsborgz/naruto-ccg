@@ -156,6 +156,17 @@
 .oppHand .back:first-child {
   margin-left: 0;
 }
+/* Com controles, a mão do oponente recebe cartas soltas: a área cobre a faixa visível mesmo sem cartas. */
+.oppHandDrop {
+  min-height: 82px;
+  border-radius: 8px;
+}
+.oppHand.over {
+  background-color: color-mix(in srgb, var(--color-accent-500) 14%, transparent);
+  box-shadow:
+    inset 0 0 0 2px var(--color-accent-400),
+    0 0 18px var(--color-accent-800);
+}
 
 /* ── Linhas de zonas ────────────────────────────────────────────────────── */
 
