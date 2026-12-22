@@ -410,7 +410,7 @@ nas próprias cartas como numa mesa, e o servidor só garante quem pode ver e me
   - **Fortalecer** (efeitos de cartas que dão "+1/+0", "+0/+1", "+2/+2"…): cada Ninja na Vila ou no Campo tem o seu
     fortalecimento, com o **Combate** (o número da esquerda) e o **Suporte** (o da direita) separados
     (`CardInstance.boost`, ação `boost` com quanto soma em cada um; negativos tiram). No detalhe do Ninja (clicar
-    nele), **Fortalecer** tem −/+ no Combate e no Suporte, atalhos (+1/+0, +0/+1, +1/+1, +2/+0, +2/+2) e **Zerar**; o
+    nele), **Fortalecer** tem −/+ no Combate e no Suporte e **Zerar**; o
     botão direito tem **Fortalecer +1/+0**, **+0/+1**, **Fortalecer…** (o detalhe) e **Tirar o Fortalecer**. A carta
     mostra o selo "+1/+0 Fortalecer" (verde; vermelho se negativo), junto com as moedas, para os dois. Soma no Poder
     do Time como as moedas de Poder: o Combate quando o Ninja é o Líder, o Suporte quando é Apoio (sem X, o Poder não

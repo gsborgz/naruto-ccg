@@ -1051,18 +1051,9 @@ function CoinBadges({ coins = {}, boost, small }: { coins?: Record<string, numbe
   );
 }
 
-/** Atalhos do Fortalecer, os efeitos mais comuns. */
-const BOOST_PRESETS: Boost[] = [
-  { combat: 1, support: 0 },
-  { combat: 0, support: 1 },
-  { combat: 1, support: 1 },
-  { combat: 2, support: 0 },
-  { combat: 2, support: 2 },
-];
-
 /**
  * No detalhe de um Ninja seu na Vila ou no Campo: o Fortalecer, com −/+ no Combate (o número da esquerda) e no Suporte
- * (o da direita), atalhos (+1/+0, +0/+1…) e Zerar. Soma no Poder do Time: o Combate no Líder, o Suporte nos Apoios.
+ * (o da direita), e Zerar. Soma no Poder do Time: o Combate no Líder, o Suporte nos Apoios.
  */
 function BoostEditor({ inst, controls }: { inst: CardInstance; controls: ArenaControls }) {
   const boost = inst.boost ?? { combat: 0, support: 0 };
@@ -1109,11 +1100,6 @@ function BoostEditor({ inst, controls }: { inst: CardInstance; controls: ArenaCo
       {row('combat', 'Combate', 'esquerda')}
       {row('support', 'Suporte', 'direita')}
       <div className="flex flex-wrap items-center gap-1.5">
-        {BOOST_PRESETS.map((p) => (
-          <button key={formatBoost(p)} type="button" disabled={controls.busy} onClick={() => add(p.combat, p.support)} className={chip}>
-            {formatBoost(p)}
-          </button>
-        ))}
         {(boost.combat !== 0 || boost.support !== 0) && (
           <button type="button" disabled={controls.busy} onClick={() => add(-boost.combat, -boost.support)} className={chip}>
             Zerar
