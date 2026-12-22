@@ -21,6 +21,7 @@ import {
 } from '@/lib/cardMaker/layouts';
 import {
   switchLayout,
+  changeCardType,
   VILLAGES,
   CUSTOM_ICON_SIZE,
   MAX_VILLAGES,
@@ -53,6 +54,9 @@ import {
   type CardType,
   type ElementSymbol,
 } from '@/models/card';
+
+/** Os tipos de carta que o criador oferece, na ordem dos botões. */
+const CARD_TYPES: CardType[] = ['ninja', 'jutsu', 'mission', 'client'];
 
 /** Alcance do controle deslizante do ajuste do nome (px); o campo numérico aceita qualquer valor. */
 const NAME_SIZE_RANGE = 30;
@@ -578,6 +582,10 @@ export function CardEditor({ card, onChange, artLayer, onArtLayerChange, mode = 
           da carta.
         </p>
         <Section title="Design">
+          <p className="text-xs font-semibold text-muted">
+            Tipo: <span className="text-text">{CARD_TYPE_LABEL[type]}</span>{' '}
+            <span className="font-normal">(o da carta do catálogo; numa alter não muda)</span>
+          </p>
           <label className={label}>
             Layout
             <select className={input} value={spec.id} onChange={(e) => onChange(switchLayout(card, e.target.value as LayoutId))}>
@@ -641,13 +649,15 @@ export function CardEditor({ card, onChange, artLayer, onArtLayerChange, mode = 
           role="radiogroup"
           aria-label="Tipo"
         >
-          {spec.types.map((t) => (
+          {/* Todos os tipos: o que o layout não tem leva a carta para um layout que o tenha (`changeCardType`). */}
+          {CARD_TYPES.map((t) => (
             <button
               key={t}
               type="button"
               role="radio"
               aria-checked={type === t}
-              onClick={() => set('type', t)}
+              onClick={() => onChange(changeCardType(card, t))}
+              title={spec.types.includes(t) ? undefined : `O ${spec.label} não tem ${CARD_TYPE_LABEL[t]}: a carta muda de layout`}
               className={`rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-border ${
                 type === t
                   ? 'bg-accent text-bg ring-accent'

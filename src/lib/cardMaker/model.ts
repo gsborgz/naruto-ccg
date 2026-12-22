@@ -525,6 +525,16 @@ export function withLayoutIcons(card: CustomCard): CustomCard {
  * Troca de layout no criador: a carta passa para o layout escolhido com os ícones padrão dele (os definidos no editor
  * de layouts: variante dos elementos, custos e moldura do Atributo de Combate). Escolher o mesmo layout não muda nada.
  */
+/**
+ * Troca o tipo da carta no criador. Se o layout dela não tem o tipo (os layouts 3 a 5 só têm Ninja), a carta passa
+ * para um layout que o tenha (`layoutForType`, com os ícones padrão dele).
+ */
+export function changeCardType(card: CustomCard, type: CardType): CustomCard {
+  if (card.type === type) return card;
+  if (getLayout(card.layout).types.includes(type)) return { ...card, type };
+  return switchLayout({ ...card, type }, layoutForType(type));
+}
+
 export function switchLayout(card: CustomCard, layoutId: LayoutId): CustomCard {
   const next = withLayout(card, layoutId);
   return next.layout === card.layout ? next : withLayoutIcons(next);

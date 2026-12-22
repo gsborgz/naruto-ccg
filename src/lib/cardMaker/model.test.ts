@@ -27,6 +27,7 @@ import {
   fromCatalogCard,
   getArt,
   repairAlterType,
+  changeCardType,
   migrateCustomCard,
   moveArt,
   nameFontSize,
@@ -496,4 +497,15 @@ test('criador: importar num layout só de Ninja mantém o tipo da carta (Jutsu e
   assert.equal(fixed.type, 'jutsu');
   assert.equal(fixed.layout, 'layout-01');
   assert.equal(repairAlterType(jutsu, { type: 'jutsu' }), jutsu);
+});
+
+test('criador: trocar o tipo num layout que não o tem leva a carta para um layout que o tenha', () => {
+  const ninja = withLayout(newCustomCard('ninja', NOW), 'layout-03');
+  const jutsu = changeCardType(ninja, 'jutsu');
+  assert.equal(jutsu.type, 'jutsu');
+  assert.equal(jutsu.layout, 'layout-01');
+  // No layout que tem o tipo, só o tipo muda.
+  const mission = changeCardType(withLayout(newCustomCard('ninja', NOW), 'layout-02'), 'mission');
+  assert.equal(mission.type, 'mission');
+  assert.equal(mission.layout, 'layout-02');
 });
