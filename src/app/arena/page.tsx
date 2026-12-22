@@ -158,6 +158,7 @@ export default function ArenaPreviewPage() {
     onSetLeader: (uid) => play({ type: 'setLeader', uid }),
     onGiveReward: (uid) => play(uid ? { type: 'giveReward', uid } : { type: 'giveReward' }),
     onGiveToOpponent: (uid) => play({ type: 'giveToOpponent', uid }),
+    onShowHand: (show) => play({ type: 'showHand', show }),
     onSetInjured: (uid, injured) => play({ type: 'setInjured', uid, injured }),
     onReturnReward: (area, uid, to) =>
       play({
@@ -216,8 +217,8 @@ export default function ArenaPreviewPage() {
         {newGameButton}
       </div>
       <GameArena
-        you={{ nickname: 'Naruto', zones: view.players.host, turn: view.turn.host, attacker: view.active === 'host' }}
-        opponent={{ nickname: 'Sasuke', zones: view.players.guest, turn: view.turn.guest, attacker: view.active === 'guest' }}
+        you={{ nickname: 'Naruto', zones: view.players.host, turn: view.turn.host, attacker: view.active === 'host', handShown: !!view.handShown?.host }}
+        opponent={{ nickname: 'Sasuke', zones: view.players.guest, turn: view.turn.guest, attacker: view.active === 'guest', handShown: !!view.handShown?.guest }}
         controls={controls}
         turnNumber={view.turnNumber}
         theme={theme}

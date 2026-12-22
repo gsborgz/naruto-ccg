@@ -802,6 +802,40 @@ test('Mão do oponente: a carta passada vira dele, os dois veem qual foi e ele a
   assert.equal(parseGameAction({ type: 'giveToOpponent' }), null);
 });
 
+test('Mostrar a mão: o oponente vê as cartas até esconder ou passar o turno; quem só assiste, não', () => {
+  const rng = seeded(5);
+  let g = newGame();
+  const who = g.active;
+  const other = who === 'host' ? 'guest' : 'host';
+  assert.equal(gameView(g, other).players[who].hand.cards, undefined);
+
+  g = applyGameAction(g, who, { type: 'showHand', show: true }, rng);
+  assert.deepEqual(gameView(g, other).players[who].hand.cards, g.players[who].hand);
+  assert.deepEqual(gameView(g, other).handShown, { [who]: true });
+  assert.equal(gameView(g, null).players[who].hand.cards, undefined);
+  // Registro: as cartas para os dois jogadores, só a contagem para quem assiste.
+  const entry = gameView(g, other).log.at(-1)!;
+  assert.equal(entry.type, 'showHand');
+  assert.deepEqual(entry.cards, g.players[who].hand.map((c) => c.cardId));
+  assert.equal(gameView(g, null).log.at(-1)?.hidden, true);
+  // Mostrar de novo não muda nada; a carta comprada também fica à vista.
+  assert.equal(applyGameAction(g, who, { type: 'showHand', show: true }, rng), g);
+  g = applyGameAction(g, who, { type: 'draw' }, rng);
+  assert.equal(gameView(g, other).players[who].hand.cards?.length, g.players[who].hand.length);
+
+  g = applyGameAction(g, who, { type: 'showHand', show: false }, rng);
+  assert.equal(gameView(g, other).players[who].hand.cards, undefined);
+  assert.equal(g.handShown, undefined);
+
+  // Passar o turno esconde.
+  g = applyGameAction(g, who, { type: 'showHand', show: true }, rng);
+  g = applyGameAction(g, who, { type: 'passTurn' }, rng);
+  assert.equal(gameView(g, other).players[who].hand.cards, undefined);
+
+  assert.deepEqual(parseGameAction({ type: 'showHand', show: true }), { type: 'showHand', show: true });
+  assert.equal(parseGameAction({ type: 'showHand' }), null);
+});
+
 test('Mão do oponente: Tokens e Prêmios não podem ser passados', () => {
   const game = createGame({ host: { a: 10, clone: 1 }, guest: { x: 10 } }, () => false, seeded(), (id) => id === 'clone');
   let g = applyGameAction(game, 'host', { type: 'createToken', cardId: 'clone' }, seeded());

@@ -173,6 +173,7 @@ function Match({ view, room }: { view: RoomView; room: ReturnType<typeof useRoom
     onSetLeader: (uid) => play({ type: 'setLeader', uid }),
     onGiveReward: (uid) => play(uid ? { type: 'giveReward', uid } : { type: 'giveReward' }),
     onGiveToOpponent: (uid) => play({ type: 'giveToOpponent', uid }),
+    onShowHand: (show) => play({ type: 'showHand', show }),
     onSetInjured: (uid, injured) => play({ type: 'setInjured', uid, injured }),
     onReturnReward: (area, uid, to) =>
       play({
@@ -196,6 +197,7 @@ function Match({ view, room }: { view: RoomView; room: ReturnType<typeof useRoom
     zones: game.players[seat],
     turn: game.turn[seat],
     attacker: game.active === seat,
+    handShown: !!game.handShown?.[seat],
     // O verso das cartas de cada um é o sleeve do deck dele (os dois veem o mesmo).
     sleeve: view.players.find((p) => p.seat === seat)?.sleeve,
     ...(seat === you && game.tokens ? { tokens: game.tokens } : {}),

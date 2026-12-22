@@ -331,6 +331,8 @@ nas próprias cartas como numa mesa, e o servidor só garante quem pode ver e me
   - `{ type: 'createToken', cardId }`: baixar uma cópia de um Token do seu deck na sua Vila (ver "Tokens");
   - `{ type: 'giveToOpponent', uid }`: passar uma carta sua para a **mão do oponente** (cartas com efeitos como "put
     this card into your opponent's hand"; ver "Passar carta para o oponente");
+  - `{ type: 'showHand', show }`: mostrar a sua mão ao oponente (`show: true`) ou escondê-la de novo (ver "Mostrar
+    a mão");
 - **Menu de contexto (botão direito):** numa carta, no Deck, nos Descartes ou nos Prêmios, abre um menu com as
   ações do elemento (as mesmas dos botões, do detalhe e dos atalhos, que aparecem ao lado da ação). Carta sua: ver,
   ferir/curar, tornar Líder, mover o Time, Fortalecer (+1/+0, +0/+1, o detalhe e tirar), moedas e as zonas para onde pode ir (Token: Vila, Campo ou tirar
@@ -362,6 +364,13 @@ nas próprias cartas como numa mesa, e o servidor só garante quem pode ver e me
   nem coluna) e com o mesmo uid, então o design (alter) e o desenho continuam os do deck de onde ela veio. No
   registro, os dois jogadores veem qual carta foi (quem só assiste vê só se ela estava numa zona à vista). Tokens e
   cartas nos Prêmios não podem ser passados.
+- **Mostrar a mão:** o botão **👁 Mostrar a mão** (no canto esquerdo da sua mão), a tecla **V** com o mouse sobre a
+  mão ou o botão direito no seu Deck (**Mostrar a mão ao oponente**) deixa a sua mão à vista do oponente (efeitos
+  como "reveal your hand"; ação `showHand`). Enquanto está à vista, ele vê as cartas no lugar dos versos no topo da
+  tela (com o aviso **Mão à vista**; clicar numa abre o detalhe), também as que entram e saem; o botão fica aceso e
+  vira **🙈 Esconder a mão**. Fica guardado na partida (`GameState.handShown`; o `gameView` manda as cartas da mão só
+  para o oponente, nunca para quem só assiste) e some ao esconder ou ao **passar o turno**. O registro anota as
+  cartas mostradas para os dois jogadores (quem só assiste vê só quantas).
 - **Ninja Ferido** (docs/REGRAS.md 3.5.4, "Dano e Ninjas Feridos"): a tecla **R** com o mouse sobre um Ninja seu
   na Vila ou no Campo de Batalha vira a carta para a horizontal; R de novo cura. Fica guardado na carta
   (`CardInstance.injured`), continua ao entrar num Time e ao voltar do Campo para a Vila, e some quando a carta

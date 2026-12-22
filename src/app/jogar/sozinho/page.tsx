@@ -279,6 +279,7 @@ export default function SoloPage() {
     onSetLeader: (uid) => play({ type: 'setLeader', uid }),
     onGiveReward: (uid) => play(uid ? { type: 'giveReward', uid } : { type: 'giveReward' }),
     onGiveToOpponent: (uid) => play({ type: 'giveToOpponent', uid }),
+    onShowHand: (show) => play({ type: 'showHand', show }),
     onSetInjured: (uid, injured) => play({ type: 'setInjured', uid, injured }),
     onReturnReward: (area, uid, to) =>
       play({
@@ -307,6 +308,7 @@ export default function SoloPage() {
     zones: view.players[s],
     turn: view.turn[s],
     attacker: view.active === s,
+    handShown: !!view.handShown?.[s],
     sleeve: decks[s].sleeve,
     ...(s === viewing && view.tokens ? { tokens: view.tokens } : {}),
   });

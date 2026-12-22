@@ -6,7 +6,8 @@
  *
  * Visibilidade (docs/REGRAS.md, "Zonas"):
  * - Vila, Campo de Batalha, Chakra, Descartes e Removidos: face para cima, todos veem;
- * - Mão e Baralho de Reforço: só o dono vê; o oponente vê só a contagem;
+ * - Mão e Baralho de Reforço: só o dono vê; o oponente vê só a contagem (a mão, também as cartas enquanto o dono a
+ *   mostra: `showHand`);
  * - Deck e Prêmios de Batalha: face para baixo, ninguém vê (nem o dono); só a contagem.
  */
 
@@ -104,6 +105,11 @@ export interface GameState {
   tokenSeq?: number;
   /** Fim da partida (`surrender`): quem venceu. Depois dele, nenhuma jogada é aceita. */
   result?: GameResult;
+  /**
+   * Mão à vista (`showHand`): o jogador está mostrando a mão ao oponente, que vê as cartas dela (as que entram e
+   * saem também) até ele esconder ou passar o turno.
+   */
+  handShown?: Partial<Record<Side, true>>;
 }
 
 /** Como a partida terminou: o vencedor e o motivo (por enquanto, só a desistência do outro jogador). */
@@ -160,6 +166,8 @@ export interface LogEntry {
   coin?: string;
   /** flip: o lado sorteado da Moeda Ninja. */
   result?: 'heads' | 'tails';
+  /** showHand: mostrou (true) ou escondeu (false) a mão. */
+  shown?: boolean;
 }
 
 /** Gerador de números em [0, 1). No servidor é criptográfico; nos testes, previsível. */
@@ -203,6 +211,11 @@ export type GameAction =
    * Tokens não podem ser passados (só existem na Vila e no Campo de Batalha).
    */
   | { type: 'giveToOpponent'; uid: string }
+  /**
+   * Mostrar a mão ao oponente (efeitos como "reveal your hand"), com `show: true`, ou escondê-la de novo: enquanto
+   * está à vista, o oponente vê as cartas da sua mão (`GameState.handShown`). Passar o turno esconde.
+   */
+  | { type: 'showHand'; show: boolean }
   /**
    * Devolver um Prêmio de Batalha (ex.: dado por engano): a última carta que entrou na Área de Prêmios de
    * `owner` (ou, com `uid`, essa carta, depois de olhá-la com `peekReward`) volta, face para baixo, ao topo do
@@ -613,6 +626,30 @@ export function applyGameAction(
       log: [...log, entry].slice(-LOG_MAX),
     };
   }
+  // Mostrar ou esconder a mão não muda a mesa: só quem vê a mão e o registro (ao mostrar, com as cartas).
+  if (action.type === 'showHand') {
+    const shown = !!game.handShown?.[who];
+    if (shown === action.show) return game;
+    const { [who]: _was, ...others } = game.handShown ?? {};
+    const handShown = action.show ? { ...others, [who]: true as const } : others;
+    const log = game.log ?? [];
+    const n = (log.at(-1)?.n ?? 0) + 1;
+    const hand = game.players[who].hand.map((c) => c.cardId);
+    const entry: LogEntry = {
+      n,
+      who,
+      turn: game.turnNumber ?? 1,
+      type: 'showHand',
+      shown: action.show,
+      ...(action.show ? { cards: hand, count: hand.length, from: 'hand' as const } : {}),
+    };
+    const { handShown: _old, ...rest } = game;
+    return {
+      ...rest,
+      ...(Object.keys(handShown).length ? { handShown } : {}),
+      log: [...log, entry].slice(-LOG_MAX),
+    };
+  }
   const next = applyAction(game, who, action, rng, rules);
   if (next === game) return game;
   // Reordenar na mesma zona sem mudar a ordem (ex.: soltar a última carta no fim): nada a fazer nem anotar.
@@ -763,6 +800,8 @@ function describe(
       return { type: 'adjustTurn', delta: after.turn[who] - before.turn[who] };
     case 'createToken':
       return { type: 'createToken', cards: [action.cardId], to: 'village' };
+    case 'showHand':
+      return { type: 'showHand', shown: action.show };
     case 'flip':
     case 'shuffle':
     case 'passTurn':
@@ -1016,12 +1055,15 @@ function applyAction(
     }
     case 'flip':
     case 'peekReward':
+    case 'showHand':
     case 'surrender':
       return game; // tratados em applyGameAction (a mesa não muda)
     case 'passTurn': {
       if (activeSide(game) !== who) throw new GameError('Só o Atacante (o jogador do turno) pode passar o turno.');
+      // Passar o turno esconde a mão de quem a mostrava.
+      const { handShown: _shown, ...rest } = game;
       return {
-        ...game,
+        ...rest,
         turn: { ...game.turn, [who]: Math.min(TURN_MAX, game.turn[who] + 1) } as Record<Side, number>,
         active: otherSide(who),
         turnNumber: (game.turnNumber ?? 1) + 1,
@@ -1075,6 +1117,8 @@ export interface GameView {
   tokens?: string[];
   /** Fim da partida (`GameState.result`), para os dois. */
   result?: GameResult;
+  /** Quem está mostrando a mão ao oponente (`GameState.handShown`), para os dois. */
+  handShown?: Partial<Record<Side, true>>;
 }
 
 /** Entrada do registro como um jogador a vê: sem `cards` (e com `hidden`) se ele não pode ver as cartas. */
@@ -1089,6 +1133,12 @@ function logView(entry: LogEntry, viewer: Side | null): LogEntryView {
   // Carta passada para a mão do oponente: quem passou e quem recebeu sabem qual é; quem só assiste, se ela estava à vista.
   if (entry.type === 'giveToOpponent') {
     if (viewer || (entry.from && canSee(entry.from, entry.who, viewer))) return entry;
+    const { cards: _hidden, ...rest } = entry;
+    return { ...rest, hidden: true };
+  }
+  // Mão mostrada: os dois jogadores veem as cartas; quem só assiste, não.
+  if (entry.type === 'showHand') {
+    if (viewer) return entry;
     const { cards: _hidden, ...rest } = entry;
     return { ...rest, hidden: true };
   }
@@ -1116,7 +1166,8 @@ export function gameView(game: GameState, viewer: Side | null): GameView {
     Object.fromEntries(
       ZONES.map((z) => {
         const cards = game.players[owner][z];
-        return [z, canSee(z, owner, viewer) ? { count: cards.length, cards } : { count: cards.length }];
+        const shown = z === 'hand' && !!viewer && viewer !== owner && !!game.handShown?.[owner];
+        return [z, shown || canSee(z, owner, viewer) ? { count: cards.length, cards } : { count: cards.length }];
       }),
     ) as SideView;
   return {
@@ -1129,6 +1180,7 @@ export function gameView(game: GameState, viewer: Side | null): GameView {
     ...peekView(game, viewer),
     ...(viewer && game.tokens?.[viewer]?.length ? { tokens: game.tokens[viewer] } : {}),
     ...(game.result ? { result: game.result } : {}),
+    ...(game.handShown && Object.keys(game.handShown).length ? { handShown: game.handShown } : {}),
   };
 }
 
@@ -1237,6 +1289,7 @@ export function parseGameAction(x: unknown): GameAction | null {
     return { type: 'createToken', cardId: a.cardId };
   }
   if (a.type === 'giveToOpponent' && typeof a.uid === 'string') return { type: 'giveToOpponent', uid: a.uid };
+  if (a.type === 'showHand' && typeof a.show === 'boolean') return { type: 'showHand', show: a.show };
   if (a.type === 'giveReward' && (a.uid === undefined || typeof a.uid === 'string')) {
     return a.uid === undefined ? { type: 'giveReward' } : { type: 'giveReward', uid: a.uid };
   }

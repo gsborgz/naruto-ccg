@@ -63,6 +63,8 @@ export interface ArenaSide {
   turn: number;
   /** É o jogador do turno (Atacante)? */
   attacker: boolean;
+  /** Está mostrando a mão ao oponente (`showHand`)? Na mão do oponente, as cartas aparecem viradas para cima. */
+  handShown?: boolean;
   /** Tokens do deck (ids), só do seu lado: o botão **Tokens** baixa cópias deles na Vila. */
   tokens?: string[];
   /**
@@ -101,6 +103,8 @@ export interface ArenaControls {
   onGiveReward: (uid?: string) => void;
   /** Passa a carta `uid` para a mão do oponente: ela vira uma carta dele (efeitos que dão a carta ao oponente). */
   onGiveToOpponent?: (uid: string) => void;
+  /** Mostra a sua mão ao oponente (`true`) ou a esconde de novo: ele vê as cartas até você esconder ou passar o turno. */
+  onShowHand?: (show: boolean) => void;
   /**
    * Devolve a última carta da Área de Prêmios (`mine` = a sua, `theirs` = a do oponente), ou a carta `uid`
    * (um Prêmio olhado), ao topo do Deck de quem deu a carta; com `to: 'hand'`, para a mão dele.
@@ -195,6 +199,8 @@ const ZONE_LABEL: Record<ZoneName, string> = {
 const FIELD_CARD = { w: 96, h: 134 };
 const MINI_CARD = { w: 62, h: 87 };
 const HAND_CARD = { w: 112, h: 157 };
+/** Carta da mão do oponente quando ele a mostra (`showHand`). */
+const OPP_HAND_CARD = { w: 58, h: 82 };
 /** Largura útil da Vila: a linha menos as outras zonas, os espaços e o padding da Vila. */
 const VILLAGE_INNER = 1332 - 132 - 150 - 100 - 118 - 4 * 10 - 24;
 
@@ -1546,6 +1552,13 @@ function DeckZone({ side, mine, controls, onOpenReveal, shuffleKey }: RowProps) 
           disabled: busy || handCount === 0,
         },
         { label: 'Devolver a mão ao fundo do Deck', onSelect: controls.onReturnHandToBottom, disabled: busy || handCount === 0 },
+        ...(controls.onShowHand
+          ? [
+              side.handShown
+                ? { label: 'Esconder a mão do oponente', onSelect: () => controls.onShowHand!(false), disabled: busy, hint: 'V' }
+                : { label: 'Mostrar a mão ao oponente', onSelect: () => controls.onShowHand!(true), disabled: busy, hint: 'V' },
+            ]
+          : []),
       ],
     );
   });
@@ -1969,8 +1982,10 @@ function Arena({
 
 /* ── Mãos ───────────────────────────────────────────────────────────────── */
 
-function OpponentHand({ side, controls }: { side: ArenaSide; controls?: ArenaControls }) {
+function OpponentHand({ side, controls, onInspect }: { side: ArenaSide; controls?: ArenaControls; onInspect: Inspect }) {
   const n = Math.min(side.zones.hand.count, 12);
+  // Mão mostrada pelo oponente: as cartas viradas para cima (todas), no lugar dos versos.
+  const shown = side.zones.hand.cards;
   const setHovered = useContext(HoverContext);
   // Soltar uma carta sua aqui a passa para a mão do oponente.
   const give = controls?.onGiveToOpponent;
@@ -1978,19 +1993,39 @@ function OpponentHand({ side, controls }: { side: ArenaSide; controls?: ArenaCon
   return (
     <div
       {...drop.handlers}
-      className={cx(styles.oppHand, give && styles.oppHandDrop, drop.over && styles.over)}
+      className={cx(styles.oppHand, give && styles.oppHandDrop, drop.over && styles.over, shown && styles.oppHandShown)}
       // Alt com o mouse sobre a mão do oponente: o verso ampliado, para ver o sleeve dele.
-      onMouseEnter={(e) => n > 0 && setHovered({ back: { sleeve: side.sleeve }, clientX: e.clientX })}
-      onMouseLeave={() => setHovered(null)}
+      onMouseEnter={(e) => !shown && n > 0 && setHovered({ back: { sleeve: side.sleeve }, clientX: e.clientX })}
+      onMouseLeave={() => !shown && setHovered(null)}
       style={sleeveVar(side.sleeve) as React.CSSProperties}
       title={
-        `${side.zones.hand.count} cartas na mão de ${side.nickname}` +
+        (shown
+          ? `${side.nickname} está mostrando a mão (${shown.length} cartas)`
+          : `${side.zones.hand.count} cartas na mão de ${side.nickname}`) +
         (give ? ' · solte uma carta sua aqui para passá-la para a mão dele' : '')
       }
     >
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className={styles.back} style={{ transform: `rotate(${(i - (n - 1) / 2) * -3}deg)` }} />
-      ))}
+      {shown ? (
+        <>
+          <span className={styles.oppHandTag}>Mão à vista</span>
+          {shown.map((c, i) => (
+            <TableCard
+              key={c.uid}
+              inst={c}
+              w={OPP_HAND_CARD.w}
+              h={OPP_HAND_CARD.h}
+              mine={false}
+              onInspect={onInspect}
+              className={styles.oppHandCard}
+              style={{ transform: `rotate(${(i - (shown.length - 1) / 2) * -2}deg)` }}
+            />
+          ))}
+        </>
+      ) : (
+        Array.from({ length: n }, (_, i) => (
+          <div key={i} className={styles.back} style={{ transform: `rotate(${(i - (n - 1) / 2) * -3}deg)` }} />
+        ))
+      )}
     </div>
   );
 }
@@ -2076,6 +2111,7 @@ function Hand({ side, controls, onInspect }: { side: ArenaSide; controls?: Arena
   const hoverKeys = useHoverKeys({
     r: canReturn ? controls.onReturnHand : undefined,
     'shift+f': canReturn ? controls.onReturnHandToBottom : undefined,
+    v: controls?.onShowHand && !controls.busy ? () => controls.onShowHand!(!side.handShown) : undefined,
   });
 
   return (
@@ -2088,6 +2124,22 @@ function Hand({ side, controls, onInspect }: { side: ArenaSide; controls?: Arena
       title={scrollable ? 'Role o mouse sobre a mão para ver as outras cartas' : undefined}
     >
       {n === 0 && <span className={styles.handEmpty}>Mão vazia</span>}
+      {controls?.onShowHand && (
+        <button
+          type="button"
+          className={cx(styles.handMore, styles.handShow, side.handShown && styles.handShowOn)}
+          onClick={() => controls.onShowHand!(!side.handShown)}
+          disabled={controls.busy}
+          aria-pressed={!!side.handShown}
+          title={
+            side.handShown
+              ? 'O oponente está vendo a sua mão. Clique (ou V sobre a mão) para esconder; passar o turno também esconde.'
+              : 'Mostrar a sua mão ao oponente (V sobre a mão): ele vê as cartas até você esconder ou passar o turno.'
+          }
+        >
+          {side.handShown ? '🙈 Esconder a mão' : '👁 Mostrar a mão'}
+        </button>
+      )}
       {stacks.map(({ top, count }, i) => {
         // Posição no arco em relação à carta central. A curva do design (gira 4° e desce u²×3px) usa a
         // distância na tela (u, em cartas do design): cartas mais juntas não despencam nas pontas.
@@ -2590,6 +2642,23 @@ function LogLine({
         </>
       );
       break;
+    case 'showHand':
+      text = !e.shown ? (
+        <>escondeu a mão</>
+      ) : e.hidden ? (
+        <>mostrou a mão ({e.count === 1 ? '1 carta' : `${e.count ?? 0} cartas`}) a {other}</>
+      ) : (
+        <>
+          mostrou a mão{e.cards?.length ? ': ' : ' (vazia)'}
+          {(e.cards ?? []).map((id, i) => (
+            <span key={i}>
+              {i > 0 && ', '}
+              {card(id)}
+            </span>
+          ))}
+        </>
+      );
+      break;
     case 'giveToOpponent':
       text = (
         <>
@@ -2848,6 +2917,7 @@ const SHORTCUTS: { group: string; items: { keys?: string[]; where: string; does:
         where: 'com o mouse sobre a sua mão',
         does: 'devolve a mão inteira ao fundo do Deck, na ordem da mão, sem embaralhar',
       },
+      { keys: ['V'], where: 'com o mouse sobre a sua mão', does: 'mostra a mão ao oponente ou a esconde de novo' },
       { keys: ['T'], where: 'com o mouse sobre uma carta sua (mão, Vila, Campo, Chakra…)', does: 'põe a carta no topo do Deck, sem embaralhar' },
       { keys: ['F'], where: 'com o mouse sobre uma carta sua (mão, Vila, Campo, Chakra…)', does: 'põe a carta no fundo do Deck, sem embaralhar' },
       { keys: ['R'], where: 'com o mouse sobre um Ninja seu na Vila ou no Campo de Batalha', does: 'fere ou cura o Ninja (vira a carta)' },
@@ -3072,7 +3142,7 @@ export function GameArena({
       <ThemeBackdrop theme={theme} />
       <div className={styles.box} style={{ width: STAGE_W * scale, height: STAGE_H * scale, visibility: scale ? 'visible' : 'hidden' }}>
         <div className={styles.stage} style={{ transform: `scale(${scale})` }}>
-          <OpponentHand side={opponent} controls={controls} />
+          <OpponentHand side={opponent} controls={controls} onInspect={inspectCard} />
           <ZoneRow
             side={opponent}
             mine={false}
