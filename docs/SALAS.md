@@ -317,7 +317,9 @@ nas próprias cartas como numa mesa, e o servidor só garante quem pode ver e me
   - `{ type: 'setInjured', uid, injured }`: virar um Ninja seu para Ferido ou Saudável (ver "Ninja Ferido");
   - `{ type: 'passTurn' }`: passar o turno (ver "Turnos");
   - `{ type: 'returnReward', owner }`: devolver um Prêmio de Batalha (ver "Prêmios de Batalha");
-  - `{ type: 'adjustPower', uid, delta }`: aumentar ou diminuir o Poder de um Time seu (ver "Times");
+  - `{ type: 'boost', uid, combat, support }`: Fortalecer um Ninja seu na Vila ou no Campo (ver "Times");
+  - `{ type: 'adjustPower', uid, delta }`: o antigo ajuste do Poder do Time (o −/+ do chip, que saiu da tela); a ação
+    continua aceita e o ajuste das partidas antigas continua somando no Poder;
   - `{ type: 'reveal', from, count }`: revelar `count` cartas do **topo** (`from: 'top'`) ou do **fundo**
     (`'bottom'`) do seu Deck. Elas vão para a sua **Vila**, face para cima, na ordem do Deck, e os dois veem
     (também no registro, com os nomes). Depois, cada carta é movida à mão (arrastando ou pelo detalhe). Na tela é
@@ -331,7 +333,7 @@ nas próprias cartas como numa mesa, e o servidor só garante quem pode ver e me
     this card into your opponent's hand"; ver "Passar carta para o oponente");
 - **Menu de contexto (botão direito):** numa carta, no Deck, nos Descartes ou nos Prêmios, abre um menu com as
   ações do elemento (as mesmas dos botões, do detalhe e dos atalhos, que aparecem ao lado da ação). Carta sua: ver,
-  ferir/curar, tornar Líder, mover o Time, Poder ±1, moedas e as zonas para onde pode ir (Token: Vila, Campo ou tirar
+  ferir/curar, tornar Líder, mover o Time, Fortalecer (+1/+0, +0/+1, o detalhe e tirar), moedas e as zonas para onde pode ir (Token: Vila, Campo ou tirar
   do jogo); carta do oponente: só ver. Seu Deck: comprar, buscar, embaralhar, revelar, topo como Prêmio do oponente e
   devolver a mão. Fecha ao escolher, com Esc ou clicando fora (`ContextMenu`, `useContextMenu` e `MenuContext`).
 - **Topo ou fundo do Deck pelo teclado:** com o mouse sobre uma carta sua (mão, Vila, Campo, Chakra, Descartes…),
@@ -405,12 +407,17 @@ nas próprias cartas como numa mesa, e o servidor só garante quem pode ver e me
     (docs/REGRAS.md 3.5.4) = Combate do Líder + Suporte de cada Apoio, no estado atual de cada um (Saudável ou
     Ferido), recalculado ao ferir/curar ou trocar o Líder (`src/lib/game/teamPower.ts`). Valores "X" aparecem
     como "5+X". A dica do chip mostra a conta. No seu lado, o chip é a alça para arrastar o Time inteiro.
-  - **Ajuste manual do Poder** (efeitos de cartas): ao passar o mouse num Time seu, o chip mostra **−** e **+**
-    (ação `adjustPower`). O ajuste fica no Ninja Líder (`CardInstance.power`) e soma no Poder (verde quando
-    aumentado, vermelho quando diminuído; sem X, o Poder não fica abaixo de 0). Continua ao ferir/curar e ao ir
-    para o Campo; se o Ninja sai do Time, o ajuste vai com ele; some quando a carta sai da Vila/Campo. Não zera
-    sozinho no fim do turno: volte com −/+ quando o efeito acabar. Cliques seguidos viram uma jogada só no
-    registro.
+  - **Fortalecer** (efeitos de cartas que dão "+1/+0", "+0/+1", "+2/+2"…): cada Ninja na Vila ou no Campo tem o seu
+    fortalecimento, com o **Combate** (o número da esquerda) e o **Suporte** (o da direita) separados
+    (`CardInstance.boost`, ação `boost` com quanto soma em cada um; negativos tiram). No detalhe do Ninja (clicar
+    nele), **Fortalecer** tem −/+ no Combate e no Suporte, atalhos (+1/+0, +0/+1, +1/+1, +2/+0, +2/+2) e **Zerar**; o
+    botão direito tem **Fortalecer +1/+0**, **+0/+1**, **Fortalecer…** (o detalhe) e **Tirar o Fortalecer**. A carta
+    mostra o selo "+1/+0 Fortalecer" (verde; vermelho se negativo), junto com as moedas, para os dois. Soma no Poder
+    do Time como as moedas de Poder: o Combate quando o Ninja é o Líder, o Suporte quando é Apoio (sem X, o Poder não
+    fica abaixo de 0; o chip fica verde quando aumentado, vermelho quando diminuído). Continua ao ferir/curar, ao
+    trocar de Time e ao ir para o Campo; some quando a carta sai da Vila/Campo. Não zera sozinho no fim do turno:
+    tire quando o efeito acabar. Cliques seguidos no mesmo Ninja viram uma jogada só no registro. O chip **PODER n**
+    não tem mais −/+: mostra só o Poder.
 - **Moedas** (docs/REGRAS.md 6.4 e 6.5): cartas na Vila ou no Campo de Batalha guardam moedas por tipo
   (`CardInstance.coins`, tipo → quantidade, até 99 de cada e 12 tipos por carta). O tipo é o nome impresso na
   carta ("Growth", "+1/+1", "Poison", "Bomb", "State 2"…), digitado no detalhe da carta ou escolhido entre as

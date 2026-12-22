@@ -54,6 +54,24 @@ function haystackOf(c: Card): string {
   return h;
 }
 
+/**
+ * A busca acha a carta pelo número? Só dígitos (`1`, `001`): o número da carta sem os zeros à esquerda e sem prefixo
+ * (`1` acha `001`, `C001`, `US001`, `PR-001R`). Com letras ou hífen (`n-001`, `s01-n-001`, `pr-045`, `us012`): o
+ * número impresso ou o id da carta.
+ */
+function matchesNumber(c: Card, q: string): boolean {
+  const compact = q.replace(/\s+/g, '');
+  if (/^\d+$/.test(compact)) {
+    const digits = c.number.replace(/\D/g, '');
+    return digits !== '' && Number(digits) === Number(compact);
+  }
+  if (!/\d/.test(compact)) return false;
+  return c.number.toLowerCase() === compact || c.id.includes(compact);
+}
+
+/** Busca só de dígitos: vale só o número da carta (senão "1" acharia centenas de efeitos). */
+const isNumberQuery = (q: string) => /^\d+$/.test(q.replace(/\s+/g, ''));
+
 /** Busca e ordena pelos textos das cartas (os do conteúdo do jogo, em PT-BR, e o nome impresso, em inglês). */
 export function filterCards(cards: Card[], f: CardFilterState): Card[] {
   const q = normalize(f.query.trim());
@@ -68,7 +86,7 @@ export function filterCards(cards: Card[], f: CardFilterState): Card[] {
       return false;
     }
     if (f.elements.length && !c.elements.some((e) => f.elements.includes(e))) return false;
-    if (q && !haystackOf(c).includes(q)) return false;
+    if (q && !matchesNumber(c, q) && (isNumberQuery(q) || !haystackOf(c).includes(q))) return false;
     return true;
   });
 

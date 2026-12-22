@@ -811,3 +811,36 @@ test('Mão do oponente: Tokens e Prêmios não podem ser passados', () => {
   const reward = g.players.host.rewards[0];
   assert.throws(() => applyGameAction(g, 'guest', { type: 'giveToOpponent', uid: reward.uid }, seeded()), GameError);
 });
+
+test('Fortalecer: Combate e Suporte separados, só em Ninjas na mesa, some ao sair da mesa e entra no registro', () => {
+  const rng = seeded(11);
+  let g = newGame();
+  const rules: CardRules = { isNinja: (id) => id !== 'e' };
+  const ninja = g.players.host.hand.find((c) => c.cardId !== 'e')!;
+  // Na mão não dá.
+  assert.throws(() => applyGameAction(g, 'host', { type: 'boost', uid: ninja.uid, combat: 1, support: 0 }, rng, rules), /Vila ou no Campo/);
+  g = applyGameAction(g, 'host', { type: 'move', uid: ninja.uid, to: 'village' }, rng, rules);
+  g = applyGameAction(g, 'host', { type: 'boost', uid: ninja.uid, combat: 1, support: 0 }, rng, rules);
+  g = applyGameAction(g, 'host', { type: 'boost', uid: ninja.uid, combat: 1, support: 0 }, rng, rules);
+  g = applyGameAction(g, 'host', { type: 'boost', uid: ninja.uid, combat: 0, support: 1 }, rng, rules);
+  const at = () => Object.values(g.players.host).flat().find((c) => c.uid === ninja.uid)!;
+  assert.deepEqual(at().boost, { combat: 2, support: 1 });
+  // Cliques seguidos no mesmo Ninja: uma entrada só no registro.
+  assert.equal(g.log!.at(-1)!.type, 'boost');
+  assert.deepEqual(g.log!.at(-1)!.boost, { combat: 2, support: 1 });
+  assert.equal(g.log!.filter((e) => e.type === 'boost').length, 1);
+
+  // Vai junto para o Campo; zerar tira o campo.
+  g = applyGameAction(g, 'host', { type: 'move', uid: ninja.uid, to: 'battlefield' }, rng, rules);
+  assert.deepEqual(at().boost, { combat: 2, support: 1 });
+  g = applyGameAction(g, 'host', { type: 'boost', uid: ninja.uid, combat: -2, support: -1 }, rng, rules);
+  assert.equal(at().boost, undefined);
+  // Saindo da mesa, o Fortalecer some.
+  g = applyGameAction(g, 'host', { type: 'boost', uid: ninja.uid, combat: 3, support: 0 }, rng, rules);
+  g = applyGameAction(g, 'host', { type: 'move', uid: ninja.uid, to: 'hand' }, rng, rules);
+  assert.equal(at().boost, undefined);
+
+  assert.deepEqual(parseGameAction({ type: 'boost', uid: 'h1', combat: 0, support: 2 }), { type: 'boost', uid: 'h1', combat: 0, support: 2 });
+  assert.equal(parseGameAction({ type: 'boost', uid: 'h1', combat: 0, support: 0 }), null);
+  assert.equal(parseGameAction({ type: 'boost', uid: 'h1', combat: 1.5, support: 0 }), null);
+});

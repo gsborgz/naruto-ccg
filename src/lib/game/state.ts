@@ -56,11 +56,24 @@ export interface CardInstance {
    */
   coins?: Record<string, number>;
   /**
+   * Fortalecer: bônus no Poder impresso do Ninja, separado em Combate (o número da esquerda) e Suporte (o da direita),
+   * como os efeitos que dão "+1/+0", "+0/+1", "+2/+2"... (pode ser negativo, para os que enfraquecem). Soma no Poder
+   * do Time como as moedas de Poder (`teamPower.ts`): o Combate no Líder, o Suporte nos Apoios. Só na Vila e no Campo
+   * de Batalha, e continua com a carta entre as duas. Sem campo: +0/+0.
+   */
+  boost?: Boost;
+  /**
    * Coluna do Time no Campo de Batalha (0 = esquerda da tela, 1 = centro, 2 = direita), igual para os dois
    * jogadores (a mesa não é espelhada): um Time bloqueia o Time do oponente na mesma coluna. Só nos Ninjas
    * do Campo; todos os membros de um Time têm a mesma, e cada Time fica numa coluna (`normalizeTeams`).
    */
   lane?: number;
+}
+
+/** Fortalecimento de um Ninja (`CardInstance.boost`): quanto soma no Combate e no Suporte. */
+export interface Boost {
+  combat: number;
+  support: number;
 }
 
 export type PlayerZones = Record<ZoneName, CardInstance[]>;
@@ -141,6 +154,8 @@ export interface LogEntry {
   slot?: number;
   /** reveal: de onde do Deck saíram as cartas. */
   position?: 'top' | 'bottom';
+  /** boost: quanto o fortalecimento mudou (somado nas jogadas seguidas no mesmo Ninja). */
+  boost?: Boost;
   /** setCoins: o tipo de moeda (`delta` diz quantas entraram ou saíram). */
   coin?: string;
   /** flip: o lado sorteado da Moeda Ninja. */
@@ -207,6 +222,11 @@ export type GameAction =
   | { type: 'reveal'; from: 'top' | 'bottom'; count: number }
   /** Aumentar (`delta` > 0) ou diminuir o Poder do Time do Ninja `uid` (o ajuste fica no Líder). */
   | { type: 'adjustPower'; uid: string; delta: number }
+  /**
+   * Fortalecer o Ninja `uid` (na Vila ou no Campo de Batalha): soma `combat` no Combate e `support` no Suporte do
+   * fortalecimento dele (`CardInstance.boost`), ex.: `{ combat: 1, support: 0 }` = +1/+0. Valores negativos tiram.
+   */
+  | { type: 'boost'; uid: string; combat: number; support: number }
   /**
    * Pôr (`delta` > 0) ou tirar moedas do tipo `kind` da carta `uid` (na Vila ou no Campo de Batalha).
    * Com 0 moedas, o tipo some da carta.
@@ -316,16 +336,12 @@ export function teamGroups(cards: readonly CardInstance[]): CardInstance[][] {
   return [...groups.values()];
 }
 
-/** Uma carta só com os campos dados (sem `team`/`injured`/`power`/`coins`/`lane` indefinidos no JSON). */
-function card(
-  uid: string,
-  cardId: string,
-  team?: string,
-  injured?: boolean,
-  power?: number,
-  coins?: Record<string, number>,
-  lane?: number,
-): CardInstance {
+/** O estado de uma carta na mesa, além do uid e do id (ver `CardInstance`). */
+type CardState = Partial<Pick<CardInstance, 'team' | 'power' | 'coins' | 'lane' | 'boost'>> & { injured?: boolean };
+
+/** Uma carta só com os campos dados (sem `team`/`injured`/`power`/`coins`/`boost`/`lane` indefinidos no JSON). */
+function card(uid: string, cardId: string, state: CardState = {}): CardInstance {
+  const { team, injured, power, coins, lane, boost } = state;
   return {
     uid,
     cardId,
@@ -333,24 +349,24 @@ function card(
     ...(injured ? { injured: true as const } : {}),
     ...(power ? { power } : {}),
     ...(coins && Object.keys(coins).length > 0 ? { coins } : {}),
+    ...(boost && (boost.combat || boost.support) ? { boost: { combat: boost.combat, support: boost.support } } : {}),
     ...(lane !== undefined ? { lane } : {}),
   };
 }
 
-/** A mesma carta com outro Time/estado, mantendo o resto (Ferido, ajuste de Poder, moedas e coluna). */
+/** A mesma carta com outro Time/estado, mantendo o resto (Ferido, ajuste de Poder, moedas, Fortalecer e coluna). */
 function keep(
   c: CardInstance,
-  patch: { team?: string | null; injured?: boolean; power?: number; lane?: number | null },
+  patch: { team?: string | null; injured?: boolean; power?: number; lane?: number | null; boost?: Boost | null },
 ): CardInstance {
-  return card(
-    c.uid,
-    c.cardId,
-    patch.team === null ? undefined : (patch.team ?? c.team),
-    patch.injured ?? c.injured,
-    patch.power ?? c.power,
-    c.coins,
-    patch.lane === null ? undefined : (patch.lane ?? c.lane),
-  );
+  return card(c.uid, c.cardId, {
+    team: patch.team === null ? undefined : (patch.team ?? c.team),
+    injured: patch.injured ?? c.injured,
+    power: patch.power ?? c.power,
+    coins: c.coins,
+    boost: patch.boost === null ? undefined : (patch.boost ?? c.boost),
+    lane: patch.lane === null ? undefined : (patch.lane ?? c.lane),
+  });
 }
 
 /** Colunas do Campo de Batalha (uma por Time). */
@@ -408,9 +424,10 @@ function normalizeTeams(zones: PlayerZones, rules: CardRules = ANY_CARD) {
       const injured = here && !!c.injured;
       const power = here ? (c.power ?? 0) : 0;
       const coins = here ? c.coins : undefined;
-      return team === c.team && injured === !!c.injured && power === (c.power ?? 0) && coins === c.coins
+      const boost = here ? c.boost : undefined;
+      return team === c.team && injured === !!c.injured && power === (c.power ?? 0) && coins === c.coins && boost === c.boost
         ? c
-        : card(c.uid, c.cardId, team, injured, power, coins, c.lane);
+        : card(c.uid, c.cardId, { team, injured, power, coins, boost, lane: c.lane });
     });
   }
   assignLanes(zones, rules.isNinja);
@@ -440,6 +457,8 @@ export const REVEAL_MAX = 60;
 
 /** Maior ajuste manual de Poder num Ninja (para cima ou para baixo). */
 export const POWER_MOD_MAX = 99;
+/** Maior fortalecimento (para mais ou para menos) em Combate ou Suporte. */
+export const BOOST_MAX = 99;
 
 /** Cartas compradas na preparação (docs/REGRAS.md 2.3). */
 export const OPENING_HAND = 6;
@@ -606,8 +625,20 @@ export function applyGameAction(
   const entry = describe(game, next, who, action);
   const log = game.log ?? [];
   // Cliques seguidos no mesmo +/− (Poder do mesmo Time, moedas do mesmo tipo na mesma carta, Marcador de
-  // Turnos) viram uma jogada só no registro.
+  // Turnos, Fortalecer o mesmo Ninja) viram uma jogada só no registro.
   const last = log.at(-1);
+  if (
+    entry.type === 'boost' &&
+    last?.type === 'boost' &&
+    last.who === who &&
+    last.turn === (game.turnNumber ?? 1) &&
+    last.cards?.[0] === entry.cards?.[0]
+  ) {
+    const combat = (last.boost?.combat ?? 0) + (entry.boost?.combat ?? 0);
+    const support = (last.boost?.support ?? 0) + (entry.boost?.support ?? 0);
+    const rest = log.slice(0, -1);
+    return { ...next, log: combat === 0 && support === 0 ? rest : [...rest, { ...last, boost: { combat, support } }] };
+  }
   if (
     (entry.type === 'adjustPower' || entry.type === 'setCoins' || entry.type === 'adjustTurn') &&
     last?.type === entry.type &&
@@ -720,6 +751,10 @@ function describe(
       const leader = c && zones[c.zone].find((x) => groupKey(x) === groupKey(c.card));
       return { type: 'adjustPower', cards: leader ? [leader.cardId] : [], from: c?.zone, delta: action.delta };
     }
+    case 'boost': {
+      const c = at(action.uid);
+      return { type: 'boost', cards: c ? [c.card.cardId] : [], from: c?.zone, boost: { combat: action.combat, support: action.support } };
+    }
     case 'setCoins': {
       const c = at(action.uid);
       return { type: 'setCoins', cards: c ? [c.card.cardId] : [], from: c?.zone, coin: action.kind, delta: action.delta };
@@ -775,7 +810,7 @@ function applyAction(
       // Missão Permanente (X) entrando na Vila: já com as X Moedas Ninja (docs/REGRAS.md 6.4).
       const x = rules.permanentCoins?.(moved.cardId) ?? 0;
       if (action.to === 'village' && !TEAM_ZONES.has(at.zone) && x > 0) {
-        solo = card(solo.uid, solo.cardId, undefined, false, 0, { [NINJA_COIN]: Math.min(COINS_MAX, x) });
+        solo = card(solo.uid, solo.cardId, { coins: { [NINJA_COIN]: Math.min(COINS_MAX, x) } });
       }
       // Coluna escolhida no Campo: quem estava nela troca com o Ninja (se ele era um Time de 1 no Campo).
       if (action.to === 'battlefield' && isLane(action.lane) && rules.isNinja(moved.cardId)) {
@@ -939,6 +974,20 @@ function applyAction(
       list[li] = keep(leader, { power });
       return done();
     }
+    case 'boost': {
+      if (!Number.isInteger(action.combat) || !Number.isInteger(action.support)) return game;
+      if (action.combat === 0 && action.support === 0) return game;
+      const at = mustFind(action.uid);
+      if (!TEAM_ZONES.has(at.zone)) throw new GameError('Só Ninjas na Vila ou no Campo de Batalha são fortalecidos.');
+      const target = zones[at.zone][at.index];
+      if (!rules.isNinja(target.cardId)) throw new GameError('Só Ninjas são fortalecidos.');
+      const clamp = (n: number) => Math.max(-BOOST_MAX, Math.min(BOOST_MAX, n));
+      const now = target.boost ?? { combat: 0, support: 0 };
+      const boost = { combat: clamp(now.combat + action.combat), support: clamp(now.support + action.support) };
+      if (boost.combat === now.combat && boost.support === now.support) return game;
+      zones[at.zone][at.index] = keep(target, { boost: boost.combat || boost.support ? boost : null });
+      return done();
+    }
     case 'setCoins': {
       if (!Number.isInteger(action.delta) || action.delta === 0) return game;
       const kind = coinKind(action.kind);
@@ -956,7 +1005,7 @@ function applyAction(
       if (count === now) return game;
       if (count === 0) delete coins[kind];
       else coins[kind] = count;
-      zones[at.zone][at.index] = card(target.uid, target.cardId, target.team, target.injured, target.power, coins, target.lane);
+      zones[at.zone][at.index] = card(target.uid, target.cardId, { ...target, coins });
       return done();
     }
     case 'adjustTurn': {
@@ -1158,6 +1207,17 @@ export function parseGameAction(x: unknown): GameAction | null {
   }
   if (a.type === 'adjustPower' && typeof a.uid === 'string' && Number.isInteger(a.delta) && a.delta !== 0) {
     return { type: 'adjustPower', uid: a.uid, delta: a.delta as number };
+  }
+  if (
+    a.type === 'boost' &&
+    typeof a.uid === 'string' &&
+    Number.isInteger(a.combat) &&
+    Number.isInteger(a.support) &&
+    Math.abs(a.combat as number) <= BOOST_MAX &&
+    Math.abs(a.support as number) <= BOOST_MAX &&
+    (a.combat !== 0 || a.support !== 0)
+  ) {
+    return { type: 'boost', uid: a.uid, combat: a.combat as number, support: a.support as number };
   }
   if (
     a.type === 'setCoins' &&

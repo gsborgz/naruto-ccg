@@ -63,3 +63,25 @@ test('filtro Reforço: Esquadrões, a característica Reforço e as marcadas com
   assert.deepEqual(ids(['reinforcement', 'mission']), ['b', 'c', 'e']);
   assert.deepEqual(filtersFromSearchParams(new URLSearchParams('type=reinforcement')).types, ['reinforcement']);
 });
+
+test('a busca acha a carta pelo número (sem zeros à esquerda e sem prefixo) ou pelo código', () => {
+  const base = { elements: [], set: 'S01', text: ['Pague 1 Chakra.'], image: '', type: 'jutsu', cost: { symbols: [], generic: 0 } };
+  const cards = [
+    { ...base, id: 'fx-n-001', name: 'A', number: '001' },
+    { ...base, id: 'fx-n-010', name: 'B', number: '010' },
+    { ...base, id: 'fx-pr-001', name: 'C', number: 'PR-001R' },
+    { ...base, id: 'fx-us-012', name: 'D', number: 'US012' },
+  ] as Card[];
+  const ids = (query: string) => filterCards(cards, { ...INITIAL_FILTERS, query }).map((c) => c.id).sort();
+  // Só dígitos: o número, não o texto ("Pague 1 Chakra").
+  assert.deepEqual(ids('1'), ['fx-n-001', 'fx-pr-001']);
+  assert.deepEqual(ids('001'), ['fx-n-001', 'fx-pr-001']);
+  assert.deepEqual(ids('10'), ['fx-n-010']);
+  // Código: o número impresso ou o id.
+  assert.deepEqual(ids('US012'), ['fx-us-012']);
+  assert.deepEqual(ids('pr-001r'), ['fx-pr-001']);
+  assert.deepEqual(ids('n-010'), ['fx-n-010']);
+  assert.deepEqual(ids('fx-n-001'), ['fx-n-001']);
+  // Texto continua valendo.
+  assert.equal(ids('chakra').length, 4);
+});

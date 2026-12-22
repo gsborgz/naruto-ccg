@@ -16,6 +16,8 @@ import {
   TURN_MAX,
   TURN_PIPS,
   ZONES,
+  BOOST_MAX,
+  type Boost,
   type CardInstance,
   type GameResult,
   type LogEntryView,
@@ -27,7 +29,7 @@ import { themeVars, type BoardTheme } from '@/lib/themes/types';
 import { ThemeBackdrop } from '@/components/themes/ThemeBackdrop';
 import { sleeveVar } from '@/lib/sleeves/types';
 import { SleeveImage } from '@/components/SleeveImage';
-import { coinPower, formatTeamPower, teamPower, type PowerLookup, type TeamPower } from '@/lib/game/teamPower';
+import { coinPower, formatBoost, formatTeamPower, teamPower, type PowerLookup, type TeamPower } from '@/lib/game/teamPower';
 import { isReinforcementCard, type Card } from '@/models/card';
 import { ArenaCardImage, ownerOfUid, useArenaLookup } from './arenaCards';
 import { CardZoom, type HoveredCard } from './CardZoom';
@@ -106,8 +108,8 @@ export interface ArenaControls {
   onReturnReward: (area: 'mine' | 'theirs', uid?: string, to?: 'deck' | 'hand') => void;
   /** Olha o Prêmio na posição `index` (0 = o primeiro que entrou) da Área: só você vê (`GameArena.peek`). */
   onPeekReward: (area: 'mine' | 'theirs', index: number) => void;
-  /** Aumenta (`delta` > 0) ou diminui o Poder do Time do Ninja `uid`. */
-  onAdjustPower: (uid: string, delta: number) => void;
+  /** Fortalecer o Ninja `uid`: soma `combat` no Combate e `support` no Suporte dele (negativos tiram). */
+  onBoost: (uid: string, combat: number, support: number) => void;
   /** Põe (`delta` > 0) ou tira moedas do tipo `kind` da carta `uid` (na Vila ou no Campo de Batalha). */
   onSetCoins: (uid: string, kind: string, delta: number) => void;
   /** Joga a Moeda Ninja: o servidor sorteia Cara ou Coroa e os dois veem o resultado. */
@@ -1025,15 +1027,20 @@ function coinTone(kind: string): string | undefined {
  * Ficam no canto direito de baixo, a parte que fica à mostra também nos Ninjas de Apoio (atrás do Líder).
  * Nas cartas pequenas (Vila), os selos são menores.
  */
-function CoinBadges({ coins, small }: { coins: Record<string, number>; small?: boolean }) {
+function CoinBadges({ coins = {}, boost, small }: { coins?: Record<string, number>; boost?: Boost; small?: boolean }) {
   const entries = Object.entries(coins);
-  if (entries.length === 0) return null;
+  if (entries.length === 0 && !boost) return null;
+  const label = [boost && `Fortalecer ${formatBoost(boost)}`, entries.length > 0 && `Moedas: ${coinList(coins)}`]
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <div
-      className={cx(styles.coins, small && styles.coinsSmall)}
-      title={`Moedas: ${coinList(coins)}`}
-      aria-label={`Moedas: ${coinList(coins)}`}
-    >
+    <div className={cx(styles.coins, small && styles.coinsSmall)} title={label} aria-label={label}>
+      {boost && (
+        <span className={cx(styles.coin, styles.boost, boost.combat + boost.support >= 0 ? styles.coinUp : styles.coinDown)}>
+          <b>{formatBoost(boost)}</b>
+          <span>Fortalecer</span>
+        </span>
+      )}
       {entries.map(([kind, n]) => (
         <span key={kind} className={cx(styles.coin, coinTone(kind))}>
           <b>{n}</b>
@@ -1044,12 +1051,91 @@ function CoinBadges({ coins, small }: { coins: Record<string, number>; small?: b
   );
 }
 
+/** Atalhos do Fortalecer, os efeitos mais comuns. */
+const BOOST_PRESETS: Boost[] = [
+  { combat: 1, support: 0 },
+  { combat: 0, support: 1 },
+  { combat: 1, support: 1 },
+  { combat: 2, support: 0 },
+  { combat: 2, support: 2 },
+];
+
+/**
+ * No detalhe de um Ninja seu na Vila ou no Campo: o Fortalecer, com −/+ no Combate (o número da esquerda) e no Suporte
+ * (o da direita), atalhos (+1/+0, +0/+1…) e Zerar. Soma no Poder do Time: o Combate no Líder, o Suporte nos Apoios.
+ */
+function BoostEditor({ inst, controls }: { inst: CardInstance; controls: ArenaControls }) {
+  const boost = inst.boost ?? { combat: 0, support: 0 };
+  const btn =
+    'flex h-6 w-6 items-center justify-center rounded-full bg-surface-2 text-sm font-bold hover:bg-accent hover:text-bg disabled:opacity-40';
+  const chip =
+    'rounded-md bg-surface-2 px-2 py-1 text-xs font-semibold tabular-nums hover:bg-accent hover:text-bg disabled:opacity-40';
+  const add = (combat: number, support: number) => controls.onBoost(inst.uid, combat, support);
+  const row = (role: keyof Boost, name: string, hint: string) => (
+    <div className="flex items-center gap-2 text-sm">
+      <button
+        type="button"
+        className={btn}
+        disabled={controls.busy || boost[role] <= -BOOST_MAX}
+        onClick={() => add(role === 'combat' ? -1 : 0, role === 'support' ? -1 : 0)}
+        aria-label={`Tirar 1 do ${name}`}
+      >
+        −
+      </button>
+      <b className="w-8 text-center tabular-nums">{boost[role] > 0 ? `+${boost[role]}` : boost[role]}</b>
+      <button
+        type="button"
+        className={btn}
+        disabled={controls.busy || boost[role] >= BOOST_MAX}
+        onClick={() => add(role === 'combat' ? 1 : 0, role === 'support' ? 1 : 0)}
+        aria-label={`Pôr 1 no ${name}`}
+      >
+        +
+      </button>
+      <span>
+        {name} <span className="text-xs text-muted">({hint})</span>
+      </span>
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-2 border-t border-border pt-3">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+        Fortalecer {(boost.combat || boost.support) ? <span className="text-text">{formatBoost(boost)}</span> : null}
+      </p>
+      <p className="text-xs text-muted">
+        Efeitos que fortalecem o Ninja (+1/+0, +0/+1, +2/+2…). Somam no Poder do Time: o Combate quando ele é o Líder, o
+        Suporte quando é Apoio.
+      </p>
+      {row('combat', 'Combate', 'esquerda')}
+      {row('support', 'Suporte', 'direita')}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {BOOST_PRESETS.map((p) => (
+          <button key={formatBoost(p)} type="button" disabled={controls.busy} onClick={() => add(p.combat, p.support)} className={chip}>
+            {formatBoost(p)}
+          </button>
+        ))}
+        {(boost.combat !== 0 || boost.support !== 0) && (
+          <button type="button" disabled={controls.busy} onClick={() => add(-boost.combat, -boost.support)} className={chip}>
+            Zerar
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** No detalhe de uma carta do oponente (ou sem controles): as moedas dela, só para ver. */
-function CoinView({ coins }: { coins: Record<string, number> }) {
+function CoinView({ coins = {}, boost }: { coins?: Record<string, number>; boost?: Boost }) {
   const entries = Object.entries(coins);
   return (
     <div className="flex flex-col gap-2 border-t border-border pt-3">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted">Marcadores (moedas)</p>
+      {boost && (
+        <p className="text-sm">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted">Fortalecer</span>{' '}
+          <b className="tabular-nums">{formatBoost(boost)}</b>
+        </p>
+      )}
+      {entries.length > 0 && <p className="text-xs font-semibold uppercase tracking-wider text-muted">Marcadores (moedas)</p>}
       <ul className="flex flex-col gap-1">
         {entries.map(([k, n]) => (
           <li key={k} className="flex items-center gap-2 text-sm">
@@ -1081,7 +1167,7 @@ function CoinEditor({ inst, controls }: { inst: CardInstance; controls: ArenaCon
       <p className="text-xs font-semibold uppercase tracking-wider text-muted">Marcadores (moedas)</p>
       <p className="text-xs text-muted">
         {ninja
-          ? 'Moedas que ficam na carta (Growth, Poison, "Bomb"…), para os dois verem. As de Poder (Growth, +1/+1, -1/-1) já somam no Time; para efeitos que duram só o turno, use o − e + do Poder.'
+          ? 'Moedas que ficam na carta (Growth, Poison, "Bomb"…), para os dois verem. As de Poder (Growth, +1/+1, -1/-1) já somam no Time; para efeitos que fortalecem o Ninja (+1/+0, +0/+1…), use o Fortalecer, acima.'
           : 'Moedas que ficam na carta, para os dois verem: as Moedas Ninja de uma Missão Permanent (X) (tire uma no início de cada turno seu) ou outra que a carta pedir.'}
       </p>
       {coins.length === 0 ? (
@@ -1154,7 +1240,7 @@ const SUPPORT_DROP = 14 / 134;
 function powerTitle(power: TeamPower, members: number): string {
   const [leader, ...supports] = power.parts;
   const signed = (n: number, what: string) => (n ? ` ${n > 0 ? '+' : '−'} ${Math.abs(n)} (${what})` : '');
-  const mod = signed(power.coins, 'moedas') + signed(power.mod, 'ajuste');
+  const mod = signed(power.boost, 'Fortalecer') + signed(power.coins, 'moedas') + signed(power.mod, 'ajuste');
   if (supports.length === 0) {
     return mod ? `Poder: ${leader} (Combate do Ninja)${mod} = ${formatTeamPower(power)}` : `Poder: ${leader} (Combate do Ninja)`;
   }
@@ -1244,7 +1330,7 @@ function TeamMember({
         onInspect={onInspect}
         style={{ transform: inst.injured ? 'rotate(90deg)' : undefined }}
       />
-      {inst.coins && <CoinBadges coins={inst.coins} small={size.w < FIELD_CARD.w} />}
+      {(inst.coins || inst.boost) && <CoinBadges coins={inst.coins} boost={inst.boost} small={size.w < FIELD_CARD.w} />}
       {mine && controls && ninja && inTeam && !leader && (
         <div className={styles.memberTools}>
           <button
@@ -1325,7 +1411,7 @@ function TeamStack({
           className={cx(styles.teamHandle, compact && styles.teamHandleCompact, mine && styles.draggable)}
           title={
             powerTitle(power, group.length) +
-            (mine ? '\nArraste por aqui para mover o Time inteiro. − e + ajustam o Poder (efeitos de cartas).' : '')
+            (mine ? '\nArraste por aqui para mover o Time inteiro. Para efeitos de cartas, use o Fortalecer do Ninja (clique nele).' : '')
           }
           aria-label={`Poder do Time: ${formatTeamPower(power)}`}
         >
@@ -1336,41 +1422,15 @@ function TeamStack({
           )}
           {/* Cartas pequenas (Vila): só o número, para a etiqueta não passar da largura da carta. */}
           {!compact && 'Poder'}
-          {mine && controls && (
-            <button
-              type="button"
-              draggable={false}
-              className={styles.powerBtn}
-              onClick={() => controls.onAdjustPower(group[0].uid, -1)}
-              disabled={controls.busy}
-              title="Diminuir o Poder do Time em 1"
-              aria-label="Diminuir o Poder do Time"
-            >
-              −
-            </button>
-          )}
           <span
             className={cx(
               styles.teamCount,
-              power.mod + power.coins > 0 && styles.powerUp,
-              power.mod + power.coins < 0 && styles.powerDown,
+              power.mod + power.coins + power.boost > 0 && styles.powerUp,
+              power.mod + power.coins + power.boost < 0 && styles.powerDown,
             )}
           >
             {formatTeamPower(power)}
           </span>
-          {mine && controls && (
-            <button
-              type="button"
-              draggable={false}
-              className={styles.powerBtn}
-              onClick={() => controls.onAdjustPower(group[0].uid, 1)}
-              disabled={controls.busy}
-              title="Aumentar o Poder do Time em 1"
-              aria-label="Aumentar o Poder do Time"
-            >
-              +
-            </button>
-          )}
         </div>
       )}
     </div>
@@ -2597,6 +2657,25 @@ function LogLine({
       );
       break;
     }
+    case 'boost': {
+      const b = e.boost ?? { combat: 0, support: 0 };
+      const down = b.combat <= 0 && b.support <= 0;
+      text = (
+        <>
+          {down ? (
+            <>
+              tirou {formatBoost({ combat: -b.combat, support: -b.support })} do Fortalecer de {main}
+            </>
+          ) : (
+            <>
+              fortaleceu {main} em {formatBoost(b)}
+            </>
+          )}
+          {e.from && ` ${ZONE_IN[e.from]}`}
+        </>
+      );
+      break;
+    }
     case 'setCoins': {
       const d = e.delta ?? 0;
       const n = Math.abs(d);
@@ -2913,7 +2992,7 @@ export function GameArena({
     open: (e, items) => setMenu({ x: e.clientX, y: e.clientY, items }),
     cardItems: (inst, mine) => cardMenuItems(inst, mine),
   };
-  /** Linhas do menu de uma carta: ver; nas suas, ferir/curar, Time, Poder e para onde ela pode ir. */
+  /** Linhas do menu de uma carta: ver; nas suas, ferir/curar, Time, Fortalecer e para onde ela pode ir. */
   function cardMenuItems(inst: CardInstance, mine: boolean): MenuItem[] {
     const card = arenaLookup(inst.cardId, ownerOfUid(inst.uid));
     if (!card) return [];
@@ -2933,8 +3012,10 @@ export function GameArena({
         act(inst.injured ? 'Curar (Saudável)' : 'Ferir', () => controls.onSetInjured(inst.uid, !inst.injured), 'R'),
         ...(group.length > 1 && group[0].uid !== inst.uid ? [act('Tornar Ninja Líder', () => controls.onSetLeader(inst.uid))] : []),
         ...(group.length > 1 ? [act(`Mover o Time para ${ZONE_LABEL[other]}`, () => controls.onMoveTeam(inst.uid, other))] : []),
-        act('Poder do Time +1', () => controls.onAdjustPower(inst.uid, 1)),
-        act('Poder do Time −1', () => controls.onAdjustPower(inst.uid, -1)),
+        act('Fortalecer +1/+0', () => controls.onBoost(inst.uid, 1, 0)),
+        act('Fortalecer +0/+1', () => controls.onBoost(inst.uid, 0, 1)),
+        act('Fortalecer…', () => inspectCard(card, inst)),
+        ...(inst.boost ? [act(`Tirar o Fortalecer (${formatBoost(inst.boost)})`, () => controls.onBoost(inst.uid, -inst.boost!.combat, -inst.boost!.support))] : []),
       ];
     }
     const extras: MenuItem[] = inPlay ? [act('Moedas…', () => inspectCard(card, inst))] : [];
@@ -3179,7 +3260,10 @@ export function GameArena({
           inspectLive && inspectZone && controls ? (
             <>
               {(inspectZone === 'village' || inspectZone === 'battlefield') && (
-                <CoinEditor inst={inspectLive} controls={controls} />
+                <>
+                  {inspect!.card.type === 'ninja' && <BoostEditor inst={inspectLive} controls={controls} />}
+                  <CoinEditor inst={inspectLive} controls={controls} />
+                </>
               )}
               <CardMoveActions
                 card={inspect!.card}
@@ -3189,8 +3273,8 @@ export function GameArena({
                 onDone={() => setInspect(null)}
               />
             </>
-          ) : inspectOther?.coins ? (
-            <CoinView coins={inspectOther.coins} />
+          ) : inspectOther?.coins || inspectOther?.boost ? (
+            <CoinView coins={inspectOther.coins} boost={inspectOther.boost} />
           ) : undefined
         }
       />

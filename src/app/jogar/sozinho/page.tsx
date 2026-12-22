@@ -288,7 +288,7 @@ export default function SoloPage() {
         ...(to === 'hand' ? { to } : {}),
       }),
     onPeekReward: (area, index) => play({ type: 'peekReward', owner: area === 'mine' ? viewing : other, index }),
-    onAdjustPower: (uid, delta) => play({ type: 'adjustPower', uid, delta }),
+    onBoost: (uid, combat, support) => play({ type: 'boost', uid, combat, support }),
     onSetCoins: (uid, kind, delta) => play({ type: 'setCoins', uid, kind, delta }),
     onFlip: () => play({ type: 'flip' }),
     onAdjustTurn: (delta) => play({ type: 'adjustTurn', delta }),

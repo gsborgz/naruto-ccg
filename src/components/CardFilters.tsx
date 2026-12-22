@@ -42,7 +42,7 @@ function SearchInput({ value, onChange, className = '' }: Pick<Props, 'value' | 
       type="search"
       value={value.query}
       onChange={(e) => onChange({ ...value, query: e.target.value })}
-      placeholder="Buscar por nome, característica ou efeito…"
+      placeholder="Buscar por nome, número, característica ou efeito…"
       enterKeyHint="search"
       className={`min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted ${className}`}
     />
