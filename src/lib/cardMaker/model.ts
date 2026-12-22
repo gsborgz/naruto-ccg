@@ -171,6 +171,11 @@ export interface CustomCard {
    * Sem valor: não é Token.
    */
   token?: boolean;
+  /**
+   * Carta de Reforço: no deck vai para o Baralho de Reforço (até 15, fora das 50; `isReinforcementCard`), mesmo sem a
+   * característica Esquadrão/Reforço. Nunca junto com `token`. Sem valor: só pela característica.
+   */
+  reinforcement?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -431,6 +436,7 @@ function catalogFields(card: Card, now: string): CustomCard {
     reference: cardImageUrl(card),
     source: card.id,
     ...(card.token && { token: true }),
+    ...(card.reinforcement && !card.token && { reinforcement: true }),
   };
   if (card.type === 'jutsu') {
     const part = (o: { symbols: ElementSymbol[]; generic: number | 'X' }): JutsuCostPart => ({

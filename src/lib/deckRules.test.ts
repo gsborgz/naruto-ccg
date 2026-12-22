@@ -143,3 +143,14 @@ test('Tokens: fora das 50, quantos quiser, 1 cópia de cada', () => {
   // Com o Deck cheio, ainda dá para adicionar Tokens.
   assert.equal(cannotAddReason(VALID, tokens.get('t-1')!, look), null);
 });
+
+test('Reforço marcado à mão: vai para o Baralho de Reforço sem a característica; Token vence se vier com os dois', () => {
+  const marked: NinjaCard = { ...ninja('r-1', 'Reforço 1', []), reinforcement: true };
+  assert.equal(deckPartOf(marked), 'reinforcement');
+  const s = summarizeDeck({ 'r-1': 2 }, (id) => (id === 'r-1' ? marked : lookup(id)));
+  assert.equal(s.reinforcement, 2);
+  assert.equal(s.total, 0);
+  // Uma carta não é Token e Reforço ao mesmo tempo: com as duas marcas, fica Token.
+  assert.equal(deckPartOf({ ...marked, token: true }), 'token');
+  assert.equal(deckPartOf({ ...ninja('r-2', 'Esquadrão', ['Esquadrão']), token: true }), 'token');
+});

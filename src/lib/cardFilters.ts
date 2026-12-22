@@ -1,10 +1,13 @@
 import { CARD_NAMES_EN } from '../data/cards.ts';
-import { isTokenCard, type Card, type CardType, type ElementSymbol } from '../models/card.ts';
+import { isReinforcementCard, isTokenCard, type Card, type CardType, type ElementSymbol } from '../models/card.ts';
 
 export type SortKey = 'type' | 'name' | 'cost';
 
-/** Categoria do filtro: um tipo de carta ou `token` (as cartas de Token, de qualquer tipo; `isTokenCard`). */
-export type TypeFilter = CardType | 'token';
+/**
+ * Categoria do filtro: um tipo de carta, `token` (as cartas de Token, de qualquer tipo; `isTokenCard`) ou `reinforcement`
+ * (as do Baralho de Reforço: Esquadrões, característica Reforço e as marcadas como Reforço; `isReinforcementCard`).
+ */
+export type TypeFilter = CardType | 'token' | 'reinforcement';
 
 export interface CardFilterState {
   query: string;
@@ -56,7 +59,14 @@ export function filterCards(cards: Card[], f: CardFilterState): Card[] {
   const q = normalize(f.query.trim());
   const result = cards.filter((c) => {
     if (f.set && c.set !== f.set) return false;
-    if (f.types.length && !f.types.includes(c.type) && !(f.types.includes('token') && isTokenCard(c))) return false;
+    if (
+      f.types.length &&
+      !f.types.includes(c.type) &&
+      !(f.types.includes('token') && isTokenCard(c)) &&
+      !(f.types.includes('reinforcement') && isReinforcementCard(c))
+    ) {
+      return false;
+    }
     if (f.elements.length && !c.elements.some((e) => f.elements.includes(e))) return false;
     if (q && !haystackOf(c).includes(q)) return false;
     return true;
@@ -74,7 +84,7 @@ export function filterCards(cards: Card[], f: CardFilterState): Card[] {
 }
 
 const SORT_KEYS: readonly SortKey[] = ['type', 'name', 'cost'];
-const TYPE_FILTERS: readonly TypeFilter[] = [...(Object.keys(TYPE_ORDER) as CardType[]), 'token'];
+const TYPE_FILTERS: readonly TypeFilter[] = [...(Object.keys(TYPE_ORDER) as CardType[]), 'token', 'reinforcement'];
 const ELEMENTS: readonly ElementSymbol[] = ['lightning', 'fire', 'wind', 'water', 'earth', 'void'];
 
 /**

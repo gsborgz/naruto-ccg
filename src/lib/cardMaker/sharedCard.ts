@@ -167,6 +167,8 @@ export function parseSharedCustomCard(x: unknown): CustomCard | null {
       printedFlavor: optStr(x.printedFlavor, 600),
       flavorShade: optBool(x.flavorShade),
       token: optBool(x.token),
+      // Token e Reforço ao mesmo tempo: vale o Token.
+      reinforcement: x.token === true ? undefined : optBool(x.reinforcement),
       source: x.source === undefined ? undefined : catalogId(x.source),
     };
     for (const [k, v] of Object.entries(optional)) if (v !== undefined) (card as unknown as Rec)[k] = v;

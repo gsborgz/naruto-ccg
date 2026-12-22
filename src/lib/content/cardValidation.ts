@@ -132,6 +132,7 @@ export function parseCatalogCard(
       text: strList(c.text, 30, 3000, 'Texto'),
       image: original.image,
       ...(c.token === true && { token: true }),
+      ...(c.reinforcement === true && c.token !== true && { reinforcement: true }),
       ...(c.flavor !== undefined && c.flavor !== '' && { flavor: str(c.flavor, 1500, 'Frase') }),
       ...(c.layout !== undefined && { layout: layoutInfo(c.layout, layouts) }),
       ...(c.design !== undefined && { design: designId(c.design) }),

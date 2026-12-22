@@ -56,6 +56,7 @@ export function customCardToCard(c: CustomCard): Card {
     text: plainText(c.text),
     ...(c.flavor.trim() && { flavor: c.flavor.trim() }),
     ...(c.token && { token: true }),
+    ...(c.reinforcement && !c.token && { reinforcement: true }),
     image: '',
   };
   const characteristics = hasCharacteristics(c.type) ? c.characteristics.map((s) => s.trim()).filter(Boolean) : [];

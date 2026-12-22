@@ -49,6 +49,7 @@ import {
   CARD_TYPE_LABEL,
   ELEMENT_KANJI,
   ELEMENT_LABEL,
+  hasReinforcementCharacteristic,
   type CardType,
   type ElementSymbol,
 } from '@/models/card';
@@ -657,14 +658,7 @@ export function CardEditor({ card, onChange, artLayer, onArtLayerChange, mode = 
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-2 text-xs font-semibold text-muted">
-          <input
-            type="checkbox"
-            checked={card.token ?? false}
-            onChange={(e) => set('token', e.target.checked || undefined)}
-          />
-          Token (no deck, vai para a parte Tokens: 1 cópia de cada, fora das 50 cartas e do Reforço)
-        </label>
+        <DeckPartFlags card={card} onChange={onChange} />
         {typeIconVariants(type).length > 0 && (
           <label className={label}>
             Ícone do tipo
@@ -1073,6 +1067,45 @@ export function CardEditor({ card, onChange, artLayer, onArtLayerChange, mode = 
  * mostra sempre a imagem impressa). Nos Jutsus, o custo pode ser o Chakra genérico (com um número) e/ou os ícones de
  * elemento: dá para escolher quais e quantos de cada.
  */
+/**
+ * Parte do deck da carta: Token ou Reforço (nunca os dois: marcar um desmarca o outro). Com a característica
+ * Esquadrão/Reforço, a carta já é de Reforço: a caixa fica marcada e travada (e o Token, desligado).
+ */
+function DeckPartFlags({ card, onChange }: { card: CustomCard; onChange: (card: CustomCard) => void }) {
+  const byCharacteristic = hasCharacteristics(card.type) && hasReinforcementCharacteristic(card);
+  const reinforcement = !card.token && (card.reinforcement === true || byCharacteristic);
+  const flag = 'flex items-center gap-2 text-xs font-semibold text-muted';
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className={`${flag} ${byCharacteristic ? 'opacity-50' : ''}`}>
+        <input
+          type="checkbox"
+          checked={card.token ?? false}
+          disabled={byCharacteristic}
+          onChange={(e) => {
+            const { token: _t, reinforcement: _r, ...rest } = card;
+            onChange(e.target.checked ? { ...rest, token: true } : { ...rest, ...(card.reinforcement && { reinforcement: true }) });
+          }}
+        />
+        Token (no deck, vai para a parte Tokens: 1 cópia de cada, fora das 50 cartas e do Reforço)
+      </label>
+      <label className={`${flag} ${byCharacteristic ? 'opacity-50' : ''}`}>
+        <input
+          type="checkbox"
+          checked={reinforcement}
+          disabled={byCharacteristic}
+          onChange={(e) => {
+            const { token: _t, reinforcement: _r, ...rest } = card;
+            onChange(e.target.checked ? { ...rest, reinforcement: true } : rest);
+          }}
+        />
+        Reforço (no deck, vai para o Baralho de Reforço: até 15 cartas, fora das 50)
+        {byCharacteristic && <span className="font-normal">· já é pela característica Esquadrão/Reforço</span>}
+      </label>
+    </div>
+  );
+}
+
 export function CardDataEditor({ card, onChange }: { card: CustomCard; onChange: (card: CustomCard) => void }) {
   const set = <K extends keyof CustomCard>(key: K, value: CustomCard[K]) => onChange({ ...card, [key]: value });
   const type = card.type;
@@ -1082,6 +1115,9 @@ export function CardDataEditor({ card, onChange }: { card: CustomCard; onChange:
 
   return (
     <div className="flex flex-col gap-4">
+      <Section title="Deck">
+        <DeckPartFlags card={card} onChange={onChange} />
+      </Section>
       <Section title="Textos">
         <label className={label}>
           Nome

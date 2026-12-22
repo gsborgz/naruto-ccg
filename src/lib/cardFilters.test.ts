@@ -45,3 +45,21 @@ test('a busca acha a carta pelo nome impresso (inglês) também', () => {
     (CARD_NAMES_EN as Map<string, string>).delete('fx-x');
   }
 });
+
+test('filtro Reforço: Esquadrões, a característica Reforço e as marcadas como Reforço, somando com os tipos', () => {
+  const base = { elements: [], number: '', set: 'S01', text: [], image: '', entranceCost: 0, handCost: 0 };
+  const power = { combat: 0, support: 0 };
+  const ninja = (id: string, extra: Partial<Card> & { characteristics?: string[] } = {}) =>
+    ({ ...base, id, name: id, type: 'ninja', characteristics: [], healthy: power, injured: power, attributes: [], ...extra }) as Card;
+  const cards = [
+    ninja('a'),
+    ninja('b', { characteristics: ['Esquadrão'] }),
+    ninja('c', { reinforcement: true }),
+    ninja('d', { reinforcement: true, token: true }),
+    { ...base, id: 'e', name: 'e', type: 'mission' } as Card,
+  ];
+  const ids = (types: CardFilterState['types']) => filterCards(cards, { ...INITIAL_FILTERS, types }).map((c) => c.id).sort();
+  assert.deepEqual(ids(['reinforcement']), ['b', 'c']);
+  assert.deepEqual(ids(['reinforcement', 'mission']), ['b', 'c', 'e']);
+  assert.deepEqual(filtersFromSearchParams(new URLSearchParams('type=reinforcement')).types, ['reinforcement']);
+});

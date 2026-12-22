@@ -51,6 +51,11 @@ interface BaseCard {
    * 1 cópia de cada (ver `src/lib/deckRules.ts`). Ausente = `false`; nenhuma carta impressa é Token por enquanto.
    */
   token?: boolean;
+  /**
+   * Carta de Reforço marcada à mão (no Criar carta ou na aba Editar): vai para o Baralho de Reforço mesmo sem a
+   * característica Esquadrão/Reforço (`isReinforcementCard`). Nunca junto com `token`: uma carta não é as duas coisas.
+   */
+  reinforcement?: boolean;
 }
 
 export interface NinjaCard extends BaseCard {
@@ -157,10 +162,14 @@ export const REINFORCEMENT_CHARACTERISTICS = ['Esquadrão', 'Reforço', 'Squad',
  *   (o rulebook já previa que "outros tipos podem vir a ser permitidos").
  */
 export function isReinforcementCard(card: Card): boolean {
-  return (
-    'characteristics' in card &&
-    card.characteristics.some((c) => (REINFORCEMENT_CHARACTERISTICS as readonly string[]).includes(c))
-  );
+  // Token nunca é de Reforço (fica na parte Tokens do deck).
+  if (card.token === true) return false;
+  return card.reinforcement === true || ('characteristics' in card && hasReinforcementCharacteristic(card));
+}
+
+/** A carta tem a característica Esquadrão/Reforço (que já a manda para o Baralho de Reforço)? */
+export function hasReinforcementCharacteristic(card: { characteristics?: readonly string[] }): boolean {
+  return !!card.characteristics?.some((c) => (REINFORCEMENT_CHARACTERISTICS as readonly string[]).includes(c.trim()));
 }
 
 /**

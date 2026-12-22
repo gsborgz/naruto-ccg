@@ -7,8 +7,8 @@ import { SET_NAMES } from '@/data/sets';
 import { setName as setNameOf } from '@/lib/setName';
 import { ElementBadge } from './ElementBadge';
 
-const TYPES: TypeFilter[] = ['ninja', 'jutsu', 'mission', 'client', 'token'];
-const TYPE_LABEL: Record<TypeFilter, string> = { ...CARD_TYPE_LABEL, token: 'Token' };
+const TYPES: TypeFilter[] = ['ninja', 'jutsu', 'mission', 'client', 'token', 'reinforcement'];
+const TYPE_LABEL: Record<TypeFilter, string> = { ...CARD_TYPE_LABEL, token: 'Token', reinforcement: 'Reforço' };
 const ELEMENTS: ElementSymbol[] = ['lightning', 'fire', 'wind', 'water', 'earth', 'void'];
 const SETS = Object.keys(SET_NAMES);
 const SORTS: { value: SortKey; label: string }[] = [
